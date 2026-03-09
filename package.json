@@ -118,6 +118,26 @@
           "type": "number",
           "default": 500,
           "description": "Polling interval for GDB port readiness checks."
+        },
+        "renodeWorkbench.gdb.path": {
+          "type": "string",
+          "default": "arm-none-eabi-gdb",
+          "description": "Path to the GDB executable."
+        },
+        "renodeWorkbench.gdb.elfPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/build/firmware.elf",
+          "description": "ELF file path used by the debug session."
+        },
+        "renodeWorkbench.gdb.debugName": {
+          "type": "string",
+          "default": "Debug STM32 on Renode Remote",
+          "description": "Debug session name shown in VS Code."
+        },
+        "renodeWorkbench.gdb.targetArchitecture": {
+          "type": "string",
+          "default": "arm",
+          "description": "Target architecture for cppdbg."
         }
       }
     }

@@ -1,8 +1,14 @@
 import * as vscode from "vscode";
 import { SessionStateStore } from "./application/session-state-store";
 import { WorkflowOrchestrator } from "./application/workflow-orchestrator";
-import { getArtifactSyncConfig, getRemoteConfig, getRenodeRunConfig } from "./infrastructure/config";
+import {
+  getArtifactSyncConfig,
+  getDebugAttachConfig,
+  getRemoteConfig,
+  getRenodeRunConfig
+} from "./infrastructure/config";
 import { ArtifactSyncService } from "./infrastructure/artifact-sync-service";
+import { DebugIntegration } from "./infrastructure/debug-integration";
 import { RenodeController } from "./infrastructure/renode-controller";
 import { RemoteExecutor } from "./infrastructure/remote-executor";
 
@@ -11,8 +17,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const stateStore = new SessionStateStore();
   const orchestrator = new WorkflowOrchestrator(stateStore);
   const remoteConfig = getRemoteConfig();
+  const renodeRunConfig = getRenodeRunConfig(remoteConfig.host);
   const remoteExecutor = new RemoteExecutor(remoteConfig);
-  const renodeController = new RenodeController(remoteExecutor, getRenodeRunConfig(remoteConfig.host));
+  const renodeController = new RenodeController(remoteExecutor, renodeRunConfig);
+  const debugIntegration = new DebugIntegration();
 
   context.subscriptions.push(output);
 
@@ -51,10 +59,12 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  register("renodeWorkbench.attachGdb", () => {
+  register("renodeWorkbench.attachGdb", async () => {
     try {
+      const debugConfig = getDebugAttachConfig(renodeRunConfig.gdbHost, renodeRunConfig.gdbPort);
+      await debugIntegration.attach(debugConfig);
       orchestrator.attachGdb();
-      output.appendLine(`[ok] attachGdb -> ${stateStore.getState()}`);
+      output.appendLine(`[ok] attachGdb -> ${stateStore.getState()} (${debugConfig.serverAddress})`);
     } catch (error) {
       output.appendLine(`[error] attachGdb: ${formatError(error)}`);
       void vscode.window.showErrorMessage(`Attach GDB failed: ${formatError(error)}`);

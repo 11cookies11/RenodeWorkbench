@@ -2,8 +2,10 @@ import * as vscode from "vscode";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ArtifactSyncConfig } from "./artifact-sync-service";
+import { toServerAddress } from "./debug-config-utils";
 import { RenodeRunConfig } from "./renode-controller";
 import { RemoteConfig } from "./remote-executor";
+import type { DebugAttachConfig } from "./debug-integration";
 
 export function getRemoteConfig(): RemoteConfig {
   const config = vscode.workspace.getConfiguration("renodeWorkbench");
@@ -47,6 +49,30 @@ export function getRenodeRunConfig(remoteHost: string): RenodeRunConfig {
     gdbPort: config.get<number>("renode.gdbPort", 3333),
     readyTimeoutMs: config.get<number>("renode.readyTimeoutMs", 15000),
     readyPollIntervalMs: config.get<number>("renode.readyPollIntervalMs", 500)
+  };
+}
+
+export function getDebugAttachConfig(defaultHost: string, defaultPort: number): DebugAttachConfig {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    throw new Error("No workspace folder is open.");
+  }
+
+  const program = resolveWorkspaceToken(
+    config.get<string>("gdb.elfPath", "${workspaceFolder}/build/firmware.elf"),
+    workspace
+  );
+  const serverHost = config.get<string>("renode.gdbHost", defaultHost);
+  const serverPort = config.get<number>("renode.gdbPort", defaultPort);
+
+  return {
+    name: config.get<string>("gdb.debugName", "Debug STM32 on Renode Remote"),
+    cwd: workspace,
+    program,
+    miDebuggerPath: config.get<string>("gdb.path", "arm-none-eabi-gdb"),
+    serverAddress: toServerAddress(serverHost, serverPort),
+    targetArchitecture: config.get<string>("gdb.targetArchitecture", "arm")
   };
 }
 
