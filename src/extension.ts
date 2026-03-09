@@ -91,7 +91,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const runAction = async (action: SessionActionName) => {
-    const session = sessionStore.getActive();
+    let session = sessionStore.getActive();
     if (!session) {
       throw new Error("No active session selected.");
     }
@@ -105,6 +105,7 @@ export function activate(context: vscode.ExtensionContext): void {
           break;
         case "connect":
           if (session.type === "remote") {
+            session = await configureRemoteAuthOnConnect(session, sessionStore);
             sessionStore.setStatus(session.id, "checking", "Connecting remote");
             const remoteExecutor = await createRemoteExecutor(session, sessionStore);
             await remoteExecutor.checkConnection();
@@ -390,6 +391,44 @@ async function createRemoteConnection(
   };
 }
 
+async function configureRemoteAuthOnConnect(
+  session: RenodeSession,
+  store: RenodeSessionStore
+): Promise<RenodeSession> {
+  const currentMethod = session.auth?.method ?? "agent";
+  const options: ReadonlyArray<{ label: string; value: "agent" | "password" | "key" }> = [
+    { label: "Use ssh-agent", value: "agent" },
+    { label: "Use password", value: "password" },
+    { label: "Use private key", value: "key" }
+  ];
+  const selected = await vscode.window.showQuickPick(
+    options,
+    {
+      title: `Authentication for ${session.name}`,
+      placeHolder: `Current: ${currentMethod}`
+    }
+  );
+
+  if (!selected) {
+    throw new Error("Connection canceled: authentication method was not selected.");
+  }
+
+  let keyPath = session.auth?.keyPath;
+  if (selected.value === "key") {
+    keyPath = await vscode.window.showInputBox({
+      title: `Private key path for ${session.name}`,
+      value: keyPath ?? "",
+      ignoreFocusOut: true
+    });
+    if (!keyPath) {
+      throw new Error("Connection canceled: private key path is required.");
+    }
+  }
+
+  const updated = store.update(session.id, toSessionDraft(session, selected.value, keyPath));
+  return updated;
+}
+
 function buildLocalConfig(session: RenodeSession): LocalRenodeConfig {
   if (!session.scriptPath) {
     throw new Error("Local session requires scriptPath.");
@@ -441,4 +480,36 @@ function formatError(error: unknown): string {
     return error.message;
   }
   return String(error);
+}
+
+function toSessionDraft(
+  session: RenodeSession,
+  authMethod?: "agent" | "password" | "key",
+  keyPath?: string
+): SessionDraft {
+  return {
+    id: session.id,
+    name: session.name,
+    type: session.type,
+    renodePath: session.renodePath,
+    workspace: session.workspace,
+    scriptPath: session.scriptPath,
+    firmwarePath: session.firmwarePath,
+    replPath: session.replPath,
+    gdbPort: session.gdbPort,
+    extraArgs: session.extraArgs,
+    host: session.host,
+    user: session.user,
+    port: session.port,
+    auth:
+      session.type === "remote"
+        ? {
+            method: authMethod ?? session.auth?.method ?? "agent",
+            keyPath:
+              (authMethod ?? session.auth?.method ?? "agent") === "key"
+                ? (keyPath ?? session.auth?.keyPath)
+                : undefined
+          }
+        : undefined
+  };
 }
