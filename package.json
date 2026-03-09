@@ -20,6 +20,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onView:renodeWorkbench.panel",
     "onCommand:renodeWorkbench.openControlPanel",
     "onCommand:renodeWorkbench.connectRemote",
     "onCommand:renodeWorkbench.startSimulation",
@@ -35,7 +36,7 @@
     "commands": [
       {
         "command": "renodeWorkbench.openControlPanel",
-        "title": "Renode: Open Control Panel"
+        "title": "Renode: Focus Workbench View"
       },
       {
         "command": "renodeWorkbench.connectRemote",
@@ -70,6 +71,24 @@
         "title": "Renode: Preflight Check"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "renodeWorkbench",
+          "title": "Renode",
+          "icon": "media/renode-workbench.svg"
+        }
+      ]
+    },
+    "views": {
+      "renodeWorkbench": [
+        {
+          "id": "renodeWorkbench.panel",
+          "type": "webview",
+          "name": "Workbench"
+        }
+      ]
+    },
     "configuration": {
       "title": "Renode Workbench",
       "properties": {
