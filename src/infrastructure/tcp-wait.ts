@@ -22,6 +22,15 @@ export async function waitForTcpOpen(
   throw new Error(`GDB port is not ready (${host}:${port}): ${lastError}`);
 }
 
+export async function probeTcpOpen(host: string, port: number, timeoutMs: number): Promise<boolean> {
+  try {
+    await tryConnect(host, port, timeoutMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function tryConnect(host: string, port: number, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const socket = new net.Socket();

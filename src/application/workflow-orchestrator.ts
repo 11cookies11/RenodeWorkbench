@@ -34,4 +34,20 @@ export class WorkflowOrchestrator {
       .join("\n");
     return `state=${this.stateStore.getState()}\n${history || "no transitions yet"}`;
   }
+
+  public recoverConnected(): void {
+    if (this.stateStore.getState() !== "idle") {
+      return;
+    }
+    this.stateStore.apply("connect");
+    this.stateStore.apply("sshOk");
+  }
+
+  public recoverRenodeReady(): void {
+    this.recoverConnected();
+    if (this.stateStore.getState() === "connected") {
+      this.stateStore.apply("startRenode");
+      this.stateStore.apply("renodeReady");
+    }
+  }
 }
