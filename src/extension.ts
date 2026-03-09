@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { SessionStateStore } from "./application/session-state-store";
 import { WorkflowOrchestrator } from "./application/workflow-orchestrator";
-import { getRemoteConfig } from "./infrastructure/config";
+import { getArtifactSyncConfig, getRemoteConfig } from "./infrastructure/config";
+import { ArtifactSyncService } from "./infrastructure/artifact-sync-service";
 import { RemoteExecutor } from "./infrastructure/remote-executor";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -13,7 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(output);
 
-  const register = (command: string, handler: () => void) => {
+  const register = (command: string, handler: () => void | Thenable<void>) => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
   };
 
@@ -30,8 +31,14 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  register("renodeWorkbench.startSimulation", () => {
+  register("renodeWorkbench.startSimulation", async () => {
     try {
+      const syncConfig = getArtifactSyncConfig();
+      const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
+      const syncResult = await syncService.syncArtifacts();
+      output.appendLine(
+        `[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`
+      );
       orchestrator.startSimulation();
       output.appendLine(`[ok] startSimulation -> ${stateStore.getState()}`);
     } catch (error) {

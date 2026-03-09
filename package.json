@@ -74,6 +74,21 @@
           "default": 5000,
           "description": "SSH connect timeout in milliseconds."
         },
+        "renodeWorkbench.remote.workspaceDir": {
+          "type": "string",
+          "default": "/home/orangepi/object/renode_portable",
+          "description": "Remote workspace directory containing Renode artifacts."
+        },
+        "renodeWorkbench.sync.localElfPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/build/firmware.elf",
+          "description": "Local ELF path to upload before simulation."
+        },
+        "renodeWorkbench.sync.localRescPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/renode/platform.resc",
+          "description": "Local RESC path to upload before simulation."
+        },
         "renodeWorkbench.renode.gdbPort": {
           "type": "number",
           "default": 3333,
