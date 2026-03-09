@@ -18,6 +18,7 @@ import { RemoteExecutor } from "./infrastructure/remote-executor";
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Renode Workbench");
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   const stateStore = new SessionStateStore();
   const orchestrator = new WorkflowOrchestrator(stateStore);
   const mode = getMode();
@@ -29,7 +30,22 @@ export function activate(context: vscode.ExtensionContext): void {
   const localRuntime = new LocalRenodeRuntime(new LocalExecutor(), localRunConfig);
   const debugIntegration = new DebugIntegration();
 
-  context.subscriptions.push(output);
+  context.subscriptions.push(output, statusBar);
+
+  const refreshUi = async () => {
+    const state = stateStore.getState();
+    statusBar.text = `Renode: ${state}`;
+    statusBar.show();
+    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canStart", stateStore.can("startRenode"));
+    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canAttach", stateStore.can("attachGdb"));
+    await vscode.commands.executeCommand(
+      "setContext",
+      "renodeWorkbench.canStop",
+      state === "renodeReady" || state === "debugging"
+    );
+  };
+  context.subscriptions.push({ dispose: stateStore.onChange(() => void refreshUi()) });
+  void refreshUi();
 
   const register = (command: string, handler: () => void | Thenable<void>) => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));

@@ -10,6 +10,7 @@ export type TransitionRecord = {
 export class SessionStateStore {
   private state: SessionState = "idle";
   private readonly history: TransitionRecord[] = [];
+  private readonly listeners = new Set<(state: SessionState) => void>();
 
   public getState(): SessionState {
     return this.state;
@@ -33,6 +34,14 @@ export class SessionStateStore {
       action,
       at: new Date()
     });
+    for (const listener of this.listeners) {
+      listener(this.state);
+    }
     return to;
+  }
+
+  public onChange(listener: (state: SessionState) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 }
