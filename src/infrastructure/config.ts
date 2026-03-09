@@ -14,7 +14,8 @@ export function getRemoteConfig(): RemoteConfig {
     host: config.get<string>("remote.host", "192.168.31.135"),
     user: config.get<string>("remote.user", "root"),
     port: config.get<number>("remote.port", 22),
-    connectTimeoutMs: config.get<number>("remote.connectTimeoutMs", 5000)
+    connectTimeoutMs: config.get<number>("remote.connectTimeoutMs", 5000),
+    identityFile: config.get<string>("remote.identityFile")
   };
 }
 

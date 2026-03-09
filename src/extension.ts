@@ -1,3 +1,5 @@
+import { access } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import * as vscode from "vscode";
 import { DiagnosticsService } from "./application/diagnostics-service";
 import { SessionStateStore } from "./application/session-state-store";
@@ -55,93 +57,145 @@ export function activate(context: vscode.ExtensionContext): void {
     diagnostics.recordLog(line);
   };
 
+  const reportCommand = (name: string, status: "ok" | "error", detail: string) => {
+    diagnostics.recordCommand(name, status, detail);
+  };
+
+  const showCommandError = (action: string, error: unknown) => {
+    const message = formatErrorWithHint(error);
+    logLine(`[error] ${action}: ${message}`);
+    reportCommand(action, "error", message);
+    void vscode.window.showErrorMessage(`${action} failed: ${message}`);
+  };
+
+  const connectAction = async () => {
+    if (mode === "remote") {
+      await remoteExecutor.checkConnection();
+      const line = `[ok] connectRemote -> ${stateStore.getState()} (${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port})`;
+      orchestrator.connectRemote();
+      logLine(line);
+      reportCommand("connectRemote", "ok", line);
+      return;
+    }
+    localRuntime.connect();
+    orchestrator.connectRemote();
+    const line = `[ok] connectRemote(local) -> ${stateStore.getState()}`;
+    logLine(line);
+    reportCommand("connectRemote", "ok", line);
+  };
+
+  const startAction = async () => {
+    if (mode === "remote") {
+      const syncConfig = getArtifactSyncConfig();
+      const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
+      const syncResult = await syncService.syncArtifacts();
+      logLine(`[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`);
+      await renodeController.start();
+      logLine("[ok] renodeController.start -> gdb ready");
+    } else {
+      await localRuntime.start();
+      logLine("[ok] localRuntime.start -> gdb ready");
+    }
+    orchestrator.startSimulation();
+    const line = `[ok] startSimulation -> ${stateStore.getState()}`;
+    logLine(line);
+    reportCommand("startSimulation", "ok", line);
+  };
+
+  const attachAction = async () => {
+    const debugConfig = getDebugAttachConfig(
+      mode === "remote" ? renodeRunConfig.gdbHost : localRunConfig.gdbHost,
+      mode === "remote" ? renodeRunConfig.gdbPort : localRunConfig.gdbPort
+    );
+    await debugIntegration.attach(debugConfig);
+    orchestrator.attachGdb();
+    const line = `[ok] attachGdb -> ${stateStore.getState()} (${debugConfig.serverAddress})`;
+    logLine(line);
+    reportCommand("attachGdb", "ok", line);
+  };
+
+  const stopAction = async () => {
+    if (mode === "remote") {
+      await renodeController.stop();
+      logLine("[ok] renodeController.stop");
+    } else {
+      localRuntime.stop();
+      logLine("[ok] localRuntime.stop");
+    }
+    orchestrator.stopSimulation();
+    const line = `[ok] stopSimulation -> ${stateStore.getState()}`;
+    logLine(line);
+    reportCommand("stopSimulation", "ok", line);
+  };
+
   const register = (command: string, handler: () => void | Thenable<void>) => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
   };
 
   register("renodeWorkbench.connectRemote", async () => {
     try {
-      if (mode === "remote") {
-        await remoteExecutor.checkConnection();
-      } else {
-        localRuntime.connect();
-      }
-      orchestrator.connectRemote();
-      const line =
-        mode === "remote"
-          ? `[ok] connectRemote -> ${stateStore.getState()} (${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port})`
-          : `[ok] connectRemote(local) -> ${stateStore.getState()}`;
-      logLine(line);
-      diagnostics.recordCommand("connectRemote", "ok", line);
+      await connectAction();
     } catch (error) {
-      const line = `[error] connectRemote: ${formatError(error)}`;
-      logLine(line);
-      diagnostics.recordCommand("connectRemote", "error", formatError(error));
-      void vscode.window.showErrorMessage(`Connect failed: ${formatError(error)}`);
+      showCommandError("connectRemote", error);
     }
   });
 
   register("renodeWorkbench.startSimulation", async () => {
     try {
-      if (mode === "remote") {
-        const syncConfig = getArtifactSyncConfig();
-        const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
-        const syncResult = await syncService.syncArtifacts();
-        logLine(
-          `[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`
-        );
-        await renodeController.start();
-        logLine("[ok] renodeController.start -> gdb ready");
-      } else {
-        await localRuntime.start();
-        logLine("[ok] localRuntime.start -> gdb ready");
-      }
-      orchestrator.startSimulation();
-      const line = `[ok] startSimulation -> ${stateStore.getState()}`;
-      logLine(line);
-      diagnostics.recordCommand("startSimulation", "ok", line);
+      await startAction();
     } catch (error) {
-      logLine(`[error] startSimulation: ${formatError(error)}`);
-      diagnostics.recordCommand("startSimulation", "error", formatError(error));
-      void vscode.window.showErrorMessage(`Start simulation failed: ${formatError(error)}`);
+      showCommandError("startSimulation", error);
     }
   });
 
   register("renodeWorkbench.attachGdb", async () => {
     try {
-      const debugConfig = getDebugAttachConfig(
-        mode === "remote" ? renodeRunConfig.gdbHost : localRunConfig.gdbHost,
-        mode === "remote" ? renodeRunConfig.gdbPort : localRunConfig.gdbPort
-      );
-      await debugIntegration.attach(debugConfig);
-      orchestrator.attachGdb();
-      const line = `[ok] attachGdb -> ${stateStore.getState()} (${debugConfig.serverAddress})`;
-      logLine(line);
-      diagnostics.recordCommand("attachGdb", "ok", line);
+      await attachAction();
     } catch (error) {
-      logLine(`[error] attachGdb: ${formatError(error)}`);
-      diagnostics.recordCommand("attachGdb", "error", formatError(error));
-      void vscode.window.showErrorMessage(`Attach GDB failed: ${formatError(error)}`);
+      showCommandError("attachGdb", error);
+    }
+  });
+
+  register("renodeWorkbench.startAndAttachGdb", async () => {
+    try {
+      await startAction();
+      await attachAction();
+      reportCommand("startAndAttachGdb", "ok", "Started simulation and attached debugger.");
+    } catch (error) {
+      showCommandError("startAndAttachGdb", error);
+    }
+  });
+
+  register("renodeWorkbench.restartFirmware", async () => {
+    try {
+      const shouldReattach = stateStore.getState() === "debugging";
+      await stopAction();
+      await startAction();
+      if (shouldReattach) {
+        await attachAction();
+      }
+      reportCommand("restartFirmware", "ok", shouldReattach ? "Restarted and reattached." : "Restarted.");
+    } catch (error) {
+      showCommandError("restartFirmware", error);
     }
   });
 
   register("renodeWorkbench.stopSimulation", async () => {
     try {
-      if (mode === "remote") {
-        await renodeController.stop();
-        logLine("[ok] renodeController.stop");
-      } else {
-        localRuntime.stop();
-        logLine("[ok] localRuntime.stop");
-      }
-      orchestrator.stopSimulation();
-      const line = `[ok] stopSimulation -> ${stateStore.getState()}`;
-      logLine(line);
-      diagnostics.recordCommand("stopSimulation", "ok", line);
+      await stopAction();
     } catch (error) {
-      logLine(`[error] stopSimulation: ${formatError(error)}`);
-      diagnostics.recordCommand("stopSimulation", "error", formatError(error));
-      void vscode.window.showErrorMessage(`Stop simulation failed: ${formatError(error)}`);
+      showCommandError("stopSimulation", error);
+    }
+  });
+
+  register("renodeWorkbench.preflightCheck", async () => {
+    try {
+      const result = await runPreflightCheck(mode, remoteExecutor, remoteConfig.host, renodeRunConfig.renodeBinary);
+      logLine(`[ok] preflightCheck: ${result}`);
+      reportCommand("preflightCheck", "ok", result);
+      void vscode.window.showInformationMessage(`Preflight check passed: ${result}`);
+    } catch (error) {
+      showCommandError("preflightCheck", error);
     }
   });
 
@@ -164,6 +218,20 @@ function formatError(error: unknown): string {
     return error.message;
   }
   return String(error);
+}
+
+function formatErrorWithHint(error: unknown): string {
+  const base = formatError(error);
+  if (base.includes("Permission denied")) {
+    return `${base}. Hint: set renodeWorkbench.remote.identityFile or verify SSH password/key.`;
+  }
+  if (base.includes("GDB port is not ready")) {
+    return `${base}. Hint: verify Renode StartGdbServer port and firewall.`;
+  }
+  if (base.includes("ENOENT")) {
+    return `${base}. Hint: verify local file paths and tool installation.`;
+  }
+  return base;
 }
 
 async function recoverSession(
@@ -197,4 +265,31 @@ async function recoverSession(
     diagnostics.recordCommand("recovery", "error", formatError(error));
     logLine(`[error] recovery: ${formatError(error)}`);
   }
+}
+
+async function runPreflightCheck(
+  mode: "remote" | "local",
+  remoteExecutor: RemoteExecutor,
+  remoteHost: string,
+  remoteRenodeBinary: string
+): Promise<string> {
+  if (mode === "remote") {
+    await remoteExecutor.checkConnection();
+    const remoteRenode = await remoteExecutor.runCommand(`[ -x "${remoteRenodeBinary}" ]`);
+    if (remoteRenode.code !== 0) {
+      throw new Error(`Remote renode binary not executable: ${remoteRenodeBinary}`);
+    }
+    return `remote host=${remoteHost}, renode=${remoteRenodeBinary}`;
+  }
+
+  const renodeCheck = spawnSync("renode", ["--version"], { windowsHide: true });
+  if (renodeCheck.status !== 0) {
+    throw new Error("Local Renode is not available in PATH.");
+  }
+  const gdbCheck = spawnSync("arm-none-eabi-gdb", ["--version"], { windowsHide: true });
+  if (gdbCheck.status !== 0) {
+    throw new Error("arm-none-eabi-gdb is not available in PATH.");
+  }
+  await access("."); // local filesystem basic permission probe
+  return "local renode/gdb available";
 }

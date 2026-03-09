@@ -60,10 +60,16 @@ async function ensureReadable(filePath: string): Promise<void> {
 }
 
 export function buildScpArgs(config: RemoteConfig, localPath: string, remotePath: string): string[] {
-  return [
+  const args = [
     "-P",
     String(config.port),
+    "-o",
+    "StrictHostKeyChecking=accept-new",
     localPath,
     `${config.user}@${config.host}:${remotePath}`
   ];
+  if (config.identityFile) {
+    args.splice(2, 0, "-i", config.identityFile);
+  }
+  return args;
 }

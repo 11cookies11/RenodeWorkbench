@@ -14,9 +14,12 @@
   "activationEvents": [
     "onCommand:renodeWorkbench.connectRemote",
     "onCommand:renodeWorkbench.startSimulation",
+    "onCommand:renodeWorkbench.startAndAttachGdb",
     "onCommand:renodeWorkbench.attachGdb",
+    "onCommand:renodeWorkbench.restartFirmware",
     "onCommand:renodeWorkbench.stopSimulation",
-    "onCommand:renodeWorkbench.showSessionDiagnostics"
+    "onCommand:renodeWorkbench.showSessionDiagnostics",
+    "onCommand:renodeWorkbench.preflightCheck"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -30,8 +33,16 @@
         "title": "Renode: Start Simulation"
       },
       {
+        "command": "renodeWorkbench.startAndAttachGdb",
+        "title": "Renode: Start And Attach GDB"
+      },
+      {
         "command": "renodeWorkbench.attachGdb",
         "title": "Renode: Attach GDB"
+      },
+      {
+        "command": "renodeWorkbench.restartFirmware",
+        "title": "Renode: Restart Firmware"
       },
       {
         "command": "renodeWorkbench.stopSimulation",
@@ -40,6 +51,10 @@
       {
         "command": "renodeWorkbench.showSessionDiagnostics",
         "title": "Renode: Show Session Diagnostics"
+      },
+      {
+        "command": "renodeWorkbench.preflightCheck",
+        "title": "Renode: Preflight Check"
       }
     ],
     "configuration": {
@@ -73,6 +88,11 @@
           "type": "number",
           "default": 5000,
           "description": "SSH connect timeout in milliseconds."
+        },
+        "renodeWorkbench.remote.identityFile": {
+          "type": "string",
+          "default": "",
+          "description": "Optional SSH private key path for remote mode."
         },
         "renodeWorkbench.remote.workspaceDir": {
           "type": "string",

@@ -5,6 +5,7 @@ export type RemoteConfig = {
   readonly user: string;
   readonly port: number;
   readonly connectTimeoutMs: number;
+  readonly identityFile?: string;
 };
 
 export type CommandResult = {
@@ -52,12 +53,18 @@ export class RemoteExecutor {
 }
 
 export function buildSshArgs(config: RemoteConfig, command: string): string[] {
-  return [
+  const args = [
     "-p",
     String(config.port),
     "-o",
     `ConnectTimeout=${Math.max(1, Math.floor(config.connectTimeoutMs / 1000))}`,
+    "-o",
+    "StrictHostKeyChecking=accept-new",
     `${config.user}@${config.host}`,
     command
   ];
+  if (config.identityFile) {
+    args.splice(4, 0, "-i", config.identityFile);
+  }
+  return args;
 }

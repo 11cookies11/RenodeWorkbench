@@ -17,7 +17,34 @@ test("buildScpArgs formats scp arguments", () => {
   assert.deepEqual(args, [
     "-P",
     "2222",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
     "D:/repo/build/firmware.elf",
     "root@192.168.31.135:/home/orangepi/object/renode_portable/firmware.elf"
+  ]);
+});
+
+test("buildScpArgs includes identity file when configured", () => {
+  const args = buildScpArgs(
+    {
+      host: "192.168.31.135",
+      user: "root",
+      port: 22,
+      connectTimeoutMs: 5000,
+      identityFile: "C:/Users/test/.ssh/id_ed25519"
+    },
+    "local.resc",
+    "/tmp/platform.resc"
+  );
+
+  assert.deepEqual(args, [
+    "-P",
+    "22",
+    "-i",
+    "C:/Users/test/.ssh/id_ed25519",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "local.resc",
+    "root@192.168.31.135:/tmp/platform.resc"
   ]);
 });
