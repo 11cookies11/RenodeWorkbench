@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import * as vscode from "vscode";
 import { DiagnosticsService } from "./application/diagnostics-service";
 import { RenodeSessionStore } from "./application/renode-session-store";
+import { canRunSessionAction } from "./domain/session-action-policy";
 import type { RenodeSession, SessionDraft } from "./domain/renode-session";
 import { ArtifactSyncService, type ArtifactSyncConfig } from "./infrastructure/artifact-sync-service";
 import { DebugIntegration } from "./infrastructure/debug-integration";
@@ -12,6 +13,7 @@ import { LocalExecutor } from "./infrastructure/local-executor";
 import { LocalRenodeRuntime, type LocalRenodeConfig } from "./infrastructure/local-renode-runtime";
 import { RenodeController, type RenodeRunConfig } from "./infrastructure/renode-controller";
 import { RemoteExecutor, type RemoteConfig } from "./infrastructure/remote-executor";
+import { SshTunnelManager } from "./infrastructure/ssh-tunnel";
 import { ControlPanel, type SessionActionName } from "./ui/control-panel";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -21,6 +23,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const debugIntegration = new DebugIntegration();
   const sessionStore = new RenodeSessionStore(context);
   const localRuntimeMap = new Map<string, LocalRenodeRuntime>();
+  const tunnelManager = new SshTunnelManager();
 
   const panel = new ControlPanel(
     {
@@ -45,6 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (active?.id === sessionId) {
           stopLocalRuntime(active, localRuntimeMap, output);
         }
+        await tunnelManager.close(sessionId);
         sessionStore.remove(sessionId);
       },
       onSelectSession: async (sessionId) => {
@@ -66,16 +70,31 @@ export function activate(context: vscode.ExtensionContext): void {
       activeSessionId: sessionStore.getActiveId()
     });
     await vscode.commands.executeCommand("setContext", "renodeWorkbench.hasActiveSession", Boolean(active));
-    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canStart", active?.status !== "starting");
-    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canAttach", active?.status === "running");
+    await vscode.commands.executeCommand(
+      "setContext",
+      "renodeWorkbench.canStart",
+      Boolean(active && canRunSessionAction(active.type, active.status, "start"))
+    );
+    await vscode.commands.executeCommand(
+      "setContext",
+      "renodeWorkbench.canAttach",
+      Boolean(active && canRunSessionAction(active.type, active.status, "startWithDebug"))
+    );
     await vscode.commands.executeCommand(
       "setContext",
       "renodeWorkbench.canStop",
-      active?.status === "running" || active?.status === "debugging"
+      Boolean(active && canRunSessionAction(active.type, active.status, "stop"))
     );
   };
 
-  context.subscriptions.push(output, statusBar, sessionStore.onDidChange(() => void refreshUi()));
+  context.subscriptions.push(
+    output,
+    statusBar,
+    sessionStore.onDidChange(() => void refreshUi()),
+    new vscode.Disposable(() => {
+      void tunnelManager.closeAll();
+    })
+  );
   panel.show(context);
   void refreshUi();
 
@@ -85,7 +104,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const showActionError = (action: string, error: unknown) => {
-    const message = formatError(error);
+    const message = formatErrorWithHint(error);
     logLine(`[error] ${action}: ${message}`);
     void vscode.window.showErrorMessage(`${action} failed: ${message}`);
   };
@@ -94,6 +113,9 @@ export function activate(context: vscode.ExtensionContext): void {
     let session = sessionStore.getActive();
     if (!session) {
       throw new Error("No active session selected.");
+    }
+    if (!canRunSessionAction(session.type, session.status, action)) {
+      throw new Error(`Action "${action}" is not allowed when session status is "${session.status}".`);
     }
 
     try {
@@ -120,13 +142,15 @@ export function activate(context: vscode.ExtensionContext): void {
           await startSession(session, sessionStore, localRuntimeMap, output);
           break;
         case "startWithDebug":
-          await startSession(session, sessionStore, localRuntimeMap, output);
-          await attachDebug(session, debugIntegration);
+          if (session.status !== "running") {
+            await startSession(session, sessionStore, localRuntimeMap, output);
+          }
+          await attachDebug(session, sessionStore, debugIntegration, tunnelManager, output);
           sessionStore.setStatus(session.id, "debugging", "Debugger attached");
           logLine(`[ok][${session.name}] debugger attached`);
           break;
         case "stop":
-          await stopSession(session, sessionStore, localRuntimeMap, output);
+          await stopSession(session, sessionStore, localRuntimeMap, tunnelManager, output);
           break;
       }
     } catch (error) {
@@ -284,6 +308,7 @@ async function stopSession(
   session: RenodeSession,
   sessionStore: RenodeSessionStore,
   localRuntimeMap: Map<string, LocalRenodeRuntime>,
+  tunnelManager: SshTunnelManager,
   output: vscode.OutputChannel
 ): Promise<void> {
   if (session.type === "remote") {
@@ -291,6 +316,7 @@ async function stopSession(
     const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session));
     await controller.stop();
     output.appendLine(`[ok][${session.name}] remote renode stopped`);
+    await tunnelManager.close(session.id);
   } else {
     stopLocalRuntime(session, localRuntimeMap, output);
   }
@@ -312,20 +338,38 @@ function stopLocalRuntime(
   localRuntimeMap.delete(session.id);
 }
 
-async function attachDebug(session: RenodeSession, debugIntegration: DebugIntegration): Promise<void> {
+async function attachDebug(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  debugIntegration: DebugIntegration,
+  tunnelManager: SshTunnelManager,
+  output: vscode.OutputChannel
+): Promise<void> {
   const config = vscode.workspace.getConfiguration("renodeWorkbench");
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!workspace) {
     throw new Error("No workspace folder is open.");
   }
 
-  const serverHost = session.type === "remote" ? session.host ?? "127.0.0.1" : "127.0.0.1";
+  let serverHost = "127.0.0.1";
+  let serverPort = session.gdbPort;
+  if (session.type === "remote") {
+    const remote = await createRemoteConnection(session, sessionStore);
+    const tunnel = await tunnelManager.ensure(session.id, {
+      remote: remote.config,
+      remoteHost: "127.0.0.1",
+      remotePort: session.gdbPort
+    });
+    serverHost = tunnel.localHost;
+    serverPort = tunnel.localPort;
+    output.appendLine(`[ok][${session.name}] debug tunnel ${serverHost}:${serverPort} -> 127.0.0.1:${session.gdbPort}`);
+  }
   const attachConfig = {
     name: `Debug ${session.name}`,
     cwd: resolveWorkspaceToken(session.workspace),
     program: resolveWorkspaceToken(session.firmwarePath ?? "${workspaceFolder}/build/firmware.elf", workspace),
     miDebuggerPath: config.get<string>("gdb.path", "arm-none-eabi-gdb"),
-    serverAddress: toServerAddress(serverHost, session.gdbPort),
+    serverAddress: toServerAddress(serverHost, serverPort),
     targetArchitecture: config.get<string>("gdb.targetArchitecture", "arm")
   };
 
@@ -480,6 +524,26 @@ function formatError(error: unknown): string {
     return error.message;
   }
   return String(error);
+}
+
+function formatErrorWithHint(error: unknown): string {
+  const base = formatError(error);
+  if (base.includes("password is required")) {
+    return `${base} Hint: choose password mode and enter SSH password when prompted.`;
+  }
+  if (base.includes("private key path is required") || base.includes("requires keyPath")) {
+    return `${base} Hint: choose private key mode and set a valid key path.`;
+  }
+  if (base.includes("not executable")) {
+    return `${base} Hint: verify Renode binary path in session details.`;
+  }
+  if (base.includes("No active session selected")) {
+    return `${base} Hint: create/select a session in Session Manager first.`;
+  }
+  if (base.includes("not allowed when session status")) {
+    return `${base} Hint: stop current run or wait for current step to finish.`;
+  }
+  return base;
 }
 
 function toSessionDraft(
