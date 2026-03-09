@@ -1,0 +1,96 @@
+{
+  "name": "renode-workbench",
+  "displayName": "Renode Workbench",
+  "description": "Manage local or remote Renode sessions from VS Code.",
+  "version": "0.0.1",
+  "publisher": "11cookies11",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:renodeWorkbench.connectRemote",
+    "onCommand:renodeWorkbench.startSimulation",
+    "onCommand:renodeWorkbench.attachGdb",
+    "onCommand:renodeWorkbench.stopSimulation",
+    "onCommand:renodeWorkbench.showSessionDiagnostics"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "renodeWorkbench.connectRemote",
+        "title": "Renode: Connect Remote"
+      },
+      {
+        "command": "renodeWorkbench.startSimulation",
+        "title": "Renode: Start Simulation"
+      },
+      {
+        "command": "renodeWorkbench.attachGdb",
+        "title": "Renode: Attach GDB"
+      },
+      {
+        "command": "renodeWorkbench.stopSimulation",
+        "title": "Renode: Stop Simulation"
+      },
+      {
+        "command": "renodeWorkbench.showSessionDiagnostics",
+        "title": "Renode: Show Session Diagnostics"
+      }
+    ],
+    "configuration": {
+      "title": "Renode Workbench",
+      "properties": {
+        "renodeWorkbench.mode": {
+          "type": "string",
+          "enum": [
+            "remote",
+            "local"
+          ],
+          "default": "remote",
+          "description": "Runtime mode for Renode sessions."
+        },
+        "renodeWorkbench.remote.host": {
+          "type": "string",
+          "default": "192.168.31.135",
+          "description": "Remote host used in remote mode."
+        },
+        "renodeWorkbench.remote.user": {
+          "type": "string",
+          "default": "root",
+          "description": "SSH user used in remote mode."
+        },
+        "renodeWorkbench.remote.port": {
+          "type": "number",
+          "default": 22,
+          "description": "SSH port used in remote mode."
+        },
+        "renodeWorkbench.remote.connectTimeoutMs": {
+          "type": "number",
+          "default": 5000,
+          "description": "SSH connect timeout in milliseconds."
+        },
+        "renodeWorkbench.renode.gdbPort": {
+          "type": "number",
+          "default": 3333,
+          "description": "GDB server port exposed by Renode."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "node --test out/test/**/*.test.js",
+    "pretest": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.4"
+  }
+}
