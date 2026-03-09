@@ -207,6 +207,8 @@ sequenceDiagram
 2. 再接入 `RemoteExecutor` 与 `RenodeController`，打通启动链路。
 3. 最后接入 `DebugIntegration`，完成调试闭环。
 
+实施细化计划见：`docs/implementation-plan.md`。
+
 ## 12. 基于 RtosOfArm 现有脚本的设计映射
 
 参考仓库：`D:/GitRepository/RtosOfArm`
