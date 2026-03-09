@@ -7,9 +7,9 @@
 - 结果：
   - `connect`：通过（SSH 密码认证可用）
   - `sync`：通过（SFTP 上传验证通过）
-  - `start`：通过（Renode 进程拉起，3333 端口监听）
+  - `start`：通过（采用稳定后台参数：`--disable-gui --hide-monitor --execute`）
   - `stop`：通过（Renode 可被远端停止）
-  - `attach`：阻塞（本机缺少 `arm-none-eabi-gdb`）
+  - `attach`：通过（`D:\\Toolchains\\ArmGNU\\14.2.Rel1\\bin\\arm-none-eabi-gdb.exe` 已验证）
 
 ## 2. 已执行验证
 
@@ -21,9 +21,9 @@
 
 `Permission denied (publickey,password)`（通过接入密码认证后已解除）
 
-当前阻塞：
+当前状态：
 
-`arm-none-eabi-gdb` 不在本机 PATH 中（无法完成 attach 阶段）
+`M5.1` 已完成，核心链路已实机验证通过。
 
 ## 3. 远端配置模板（M5.2）
 
@@ -56,9 +56,9 @@
 3. 问题：本机缺少 GDB（当前阻塞）
 - 现象：`arm-none-eabi-gdb` 命令不存在
 - 修复：安装 `arm-none-eabi-gdb` 并加入 PATH，然后重新执行 `Start And Attach GDB`。
+ - 结果：已安装到 `D:\\Toolchains\\ArmGNU\\14.2.Rel1`，attach 验证通过。
 
 ## 5. 下一步
 
-1. 在本机安装 `arm-none-eabi-gdb` 并验证 `arm-none-eabi-gdb --version`。
-2. 执行 `Renode: Start And Attach GDB` 完成 attach 阶段联调。
-3. 链路通过后将 `M5.1` 从阻塞改为完成。
+1. 将插件 `renodeWorkbench.gdb.path` 固定为 `D:\\Toolchains\\ArmGNU\\14.2.Rel1\\bin\\arm-none-eabi-gdb.exe`。
+2. 继续推进 M7（文档/CI/打包）与 M8（UI 面板）。

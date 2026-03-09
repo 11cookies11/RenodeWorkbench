@@ -10,6 +10,6 @@ test("buildRenodeStartCommand generates nohup command", () => {
 
   assert.equal(
     command,
-    "nohup /home/orangepi/object/renode_portable/renode /home/orangepi/object/renode_portable/platform.resc > /tmp/renode-workbench.log 2>&1 &"
+    "nohup /home/orangepi/object/renode_portable/renode --disable-gui --hide-monitor --execute \"i @/home/orangepi/object/renode_portable/platform.resc\" > /tmp/renode-workbench.log 2>&1 < /dev/null &"
   );
 });

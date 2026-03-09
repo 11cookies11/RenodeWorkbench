@@ -32,5 +32,5 @@ export class RenodeController {
 }
 
 export function buildRenodeStartCommand(renodeBinary: string, remoteRescPath: string): string {
-  return `nohup ${renodeBinary} ${remoteRescPath} > /tmp/renode-workbench.log 2>&1 &`;
+  return `nohup ${renodeBinary} --disable-gui --hide-monitor --execute "i @${remoteRescPath}" > /tmp/renode-workbench.log 2>&1 < /dev/null &`;
 }
