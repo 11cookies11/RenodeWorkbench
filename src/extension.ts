@@ -1,64 +1,82 @@
-import { access } from "node:fs/promises";
+﻿import { access } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import * as vscode from "vscode";
 import { DiagnosticsService } from "./application/diagnostics-service";
-import { SessionStateStore } from "./application/session-state-store";
-import { WorkflowOrchestrator } from "./application/workflow-orchestrator";
-import {
-  getArtifactSyncConfig,
-  getDebugAttachConfig,
-  getLocalRenodeConfig,
-  getMode,
-  getRemoteConfig,
-  getRenodeRunConfig
-} from "./infrastructure/config";
-import { ArtifactSyncService } from "./infrastructure/artifact-sync-service";
+import { RenodeSessionStore } from "./application/renode-session-store";
+import type { RenodeSession, SessionDraft } from "./domain/renode-session";
+import { ArtifactSyncService, type ArtifactSyncConfig } from "./infrastructure/artifact-sync-service";
 import { DebugIntegration } from "./infrastructure/debug-integration";
+import { toServerAddress } from "./infrastructure/debug-config-utils";
 import { LocalExecutor } from "./infrastructure/local-executor";
-import { LocalRenodeRuntime } from "./infrastructure/local-renode-runtime";
-import { RenodeController } from "./infrastructure/renode-controller";
-import { RemoteExecutor } from "./infrastructure/remote-executor";
-import { probeTcpOpen } from "./infrastructure/tcp-wait";
-import { ControlPanel } from "./ui/control-panel";
+import { LocalRenodeRuntime, type LocalRenodeConfig } from "./infrastructure/local-renode-runtime";
+import { RenodeController, type RenodeRunConfig } from "./infrastructure/renode-controller";
+import { RemoteExecutor, type RemoteConfig } from "./infrastructure/remote-executor";
+import { ControlPanel, type SessionActionName } from "./ui/control-panel";
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Renode Workbench");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  const stateStore = new SessionStateStore();
-  const orchestrator = new WorkflowOrchestrator(stateStore);
   const diagnostics = new DiagnosticsService();
-  const mode = getMode();
-  const remoteConfig = getRemoteConfig();
-  const renodeRunConfig = getRenodeRunConfig(remoteConfig.host);
-  const localRunConfig = getLocalRenodeConfig();
-  const remoteExecutor = new RemoteExecutor(remoteConfig);
-  const renodeController = new RenodeController(remoteExecutor, renodeRunConfig);
-  const localRuntime = new LocalRenodeRuntime(new LocalExecutor(), localRunConfig);
   const debugIntegration = new DebugIntegration();
-  const panel = new ControlPanel();
-  let panelMessageDisposable: vscode.Disposable | undefined;
+  const sessionStore = new RenodeSessionStore(context);
+  const localRuntimeMap = new Map<string, LocalRenodeRuntime>();
 
-  context.subscriptions.push(output, statusBar);
+  const panel = new ControlPanel(
+    {
+      sessions: sessionStore.list(),
+      activeSessionId: sessionStore.getActiveId()
+    },
+    {
+      onCreateSession: async (draft, secret) => {
+        const created = sessionStore.create(draft);
+        if (secret) {
+          await sessionStore.setSessionSecret(created.id, secret.password, secret.passphrase);
+        }
+      },
+      onUpdateSession: async (sessionId, draft, secret) => {
+        const updated = sessionStore.update(sessionId, draft);
+        if (secret) {
+          await sessionStore.setSessionSecret(updated.id, secret.password, secret.passphrase);
+        }
+      },
+      onDeleteSession: async (sessionId) => {
+        const active = sessionStore.getActive();
+        if (active?.id === sessionId) {
+          stopLocalRuntime(active, localRuntimeMap, output);
+        }
+        sessionStore.remove(sessionId);
+      },
+      onSelectSession: async (sessionId) => {
+        sessionStore.select(sessionId);
+      },
+      onRunAction: async (action) => {
+        await runAction(action);
+      }
+    }
+  );
 
   const refreshUi = async () => {
-    const state = stateStore.getState();
-    statusBar.text = `Renode: ${state}`;
+    const active = sessionStore.getActive();
+    const status = active?.status ?? "idle";
+    statusBar.text = active ? `Renode: ${active.name} (${status})` : "Renode: no session";
     statusBar.show();
-    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canStart", stateStore.can("startRenode"));
-    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canAttach", stateStore.can("attachGdb"));
+    panel.updateModel({
+      sessions: sessionStore.list(),
+      activeSessionId: sessionStore.getActiveId()
+    });
+    await vscode.commands.executeCommand("setContext", "renodeWorkbench.hasActiveSession", Boolean(active));
+    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canStart", active?.status !== "starting");
+    await vscode.commands.executeCommand("setContext", "renodeWorkbench.canAttach", active?.status === "running");
     await vscode.commands.executeCommand(
       "setContext",
       "renodeWorkbench.canStop",
-      state === "renodeReady" || state === "debugging"
+      active?.status === "running" || active?.status === "debugging"
     );
-    panel.update({
-      mode,
-      status: state,
-      logs: diagnostics.getRecentLogs(12),
-      commands: diagnostics.getRecentCommands(12).map((item) => `[${item.status}] ${item.command}: ${item.detail}`)
-    });
   };
-  context.subscriptions.push({ dispose: stateStore.onChange(() => void refreshUi()) });
+
+  context.subscriptions.push(output, statusBar, sessionStore.onDidChange(() => void refreshUi()));
+  panel.show(context);
   void refreshUi();
 
   const logLine = (line: string) => {
@@ -66,75 +84,54 @@ export function activate(context: vscode.ExtensionContext): void {
     diagnostics.recordLog(line);
   };
 
-  const reportCommand = (name: string, status: "ok" | "error", detail: string) => {
-    diagnostics.recordCommand(name, status, detail);
-  };
-
-  const showCommandError = (action: string, error: unknown) => {
-    const message = formatErrorWithHint(error);
+  const showActionError = (action: string, error: unknown) => {
+    const message = formatError(error);
     logLine(`[error] ${action}: ${message}`);
-    reportCommand(action, "error", message);
     void vscode.window.showErrorMessage(`${action} failed: ${message}`);
   };
 
-  const connectAction = async () => {
-    if (mode === "remote") {
-      await remoteExecutor.checkConnection();
-      const line = `[ok] connectRemote -> ${stateStore.getState()} (${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port})`;
-      orchestrator.connectRemote();
-      logLine(line);
-      reportCommand("connectRemote", "ok", line);
-      return;
+  const runAction = async (action: SessionActionName) => {
+    const session = sessionStore.getActive();
+    if (!session) {
+      throw new Error("No active session selected.");
     }
-    localRuntime.connect();
-    orchestrator.connectRemote();
-    const line = `[ok] connectRemote(local) -> ${stateStore.getState()}`;
-    logLine(line);
-    reportCommand("connectRemote", "ok", line);
-  };
 
-  const startAction = async () => {
-    if (mode === "remote") {
-      const syncConfig = getArtifactSyncConfig();
-      const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
-      const syncResult = await syncService.syncArtifacts();
-      logLine(`[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`);
-      await renodeController.start();
-      logLine("[ok] renodeController.start -> gdb ready");
-    } else {
-      await localRuntime.start();
-      logLine("[ok] localRuntime.start -> gdb ready");
+    try {
+      switch (action) {
+        case "check":
+          sessionStore.setStatus(session.id, "checking", "Checking environment");
+          await checkSession(session, sessionStore, output);
+          sessionStore.setStatus(session.id, "stopped", "Check passed");
+          break;
+        case "connect":
+          if (session.type === "remote") {
+            sessionStore.setStatus(session.id, "checking", "Connecting remote");
+            const remoteExecutor = await createRemoteExecutor(session, sessionStore);
+            await remoteExecutor.checkConnection();
+            sessionStore.setStatus(session.id, "stopped", "SSH connection ready");
+            logLine(`[ok][${session.name}] remote connection ready`);
+          } else {
+            sessionStore.setStatus(session.id, "stopped", "Local session ready");
+            logLine(`[ok][${session.name}] local session ready`);
+          }
+          break;
+        case "start":
+          await startSession(session, sessionStore, localRuntimeMap, output);
+          break;
+        case "startWithDebug":
+          await startSession(session, sessionStore, localRuntimeMap, output);
+          await attachDebug(session, debugIntegration);
+          sessionStore.setStatus(session.id, "debugging", "Debugger attached");
+          logLine(`[ok][${session.name}] debugger attached`);
+          break;
+        case "stop":
+          await stopSession(session, sessionStore, localRuntimeMap, output);
+          break;
+      }
+    } catch (error) {
+      sessionStore.setStatus(session.id, "error", undefined, formatError(error));
+      throw error;
     }
-    orchestrator.startSimulation();
-    const line = `[ok] startSimulation -> ${stateStore.getState()}`;
-    logLine(line);
-    reportCommand("startSimulation", "ok", line);
-  };
-
-  const attachAction = async () => {
-    const debugConfig = getDebugAttachConfig(
-      mode === "remote" ? renodeRunConfig.gdbHost : localRunConfig.gdbHost,
-      mode === "remote" ? renodeRunConfig.gdbPort : localRunConfig.gdbPort
-    );
-    await debugIntegration.attach(debugConfig);
-    orchestrator.attachGdb();
-    const line = `[ok] attachGdb -> ${stateStore.getState()} (${debugConfig.serverAddress})`;
-    logLine(line);
-    reportCommand("attachGdb", "ok", line);
-  };
-
-  const stopAction = async () => {
-    if (mode === "remote") {
-      await renodeController.stop();
-      logLine("[ok] renodeController.stop");
-    } else {
-      localRuntime.stop();
-      logLine("[ok] localRuntime.stop");
-    }
-    orchestrator.stopSimulation();
-    const line = `[ok] stopSimulation -> ${stateStore.getState()}`;
-    logLine(line);
-    reportCommand("stopSimulation", "ok", line);
   };
 
   const register = (command: string, handler: () => void | Thenable<void>) => {
@@ -143,175 +140,305 @@ export function activate(context: vscode.ExtensionContext): void {
 
   register("renodeWorkbench.openControlPanel", () => {
     panel.show(context);
-    if (!panelMessageDisposable) {
-      panelMessageDisposable = panel.onDidReceiveCommand((command) => {
-        void vscode.commands.executeCommand(command);
-      });
-      if (panelMessageDisposable) {
-        context.subscriptions.push(panelMessageDisposable);
-      }
-    }
     void refreshUi();
   });
 
   register("renodeWorkbench.connectRemote", async () => {
     try {
-      await connectAction();
+      await runAction("connect");
     } catch (error) {
-      showCommandError("connectRemote", error);
+      showActionError("connectRemote", error);
     }
   });
 
   register("renodeWorkbench.startSimulation", async () => {
     try {
-      await startAction();
+      await runAction("start");
     } catch (error) {
-      showCommandError("startSimulation", error);
+      showActionError("startSimulation", error);
     }
   });
 
   register("renodeWorkbench.attachGdb", async () => {
     try {
-      await attachAction();
+      await runAction("startWithDebug");
     } catch (error) {
-      showCommandError("attachGdb", error);
+      showActionError("attachGdb", error);
     }
   });
 
   register("renodeWorkbench.startAndAttachGdb", async () => {
     try {
-      await startAction();
-      await attachAction();
-      reportCommand("startAndAttachGdb", "ok", "Started simulation and attached debugger.");
+      await runAction("startWithDebug");
     } catch (error) {
-      showCommandError("startAndAttachGdb", error);
+      showActionError("startAndAttachGdb", error);
     }
   });
 
   register("renodeWorkbench.restartFirmware", async () => {
     try {
-      const shouldReattach = stateStore.getState() === "debugging";
-      await stopAction();
-      await startAction();
-      if (shouldReattach) {
-        await attachAction();
-      }
-      reportCommand("restartFirmware", "ok", shouldReattach ? "Restarted and reattached." : "Restarted.");
+      await runAction("stop");
+      await runAction("start");
     } catch (error) {
-      showCommandError("restartFirmware", error);
+      showActionError("restartFirmware", error);
     }
   });
 
   register("renodeWorkbench.stopSimulation", async () => {
     try {
-      await stopAction();
+      await runAction("stop");
     } catch (error) {
-      showCommandError("stopSimulation", error);
+      showActionError("stopSimulation", error);
     }
   });
 
   register("renodeWorkbench.preflightCheck", async () => {
     try {
-      const result = await runPreflightCheck(mode, remoteExecutor, remoteConfig.host, renodeRunConfig.renodeBinary);
-      logLine(`[ok] preflightCheck: ${result}`);
-      reportCommand("preflightCheck", "ok", result);
-      void vscode.window.showInformationMessage(`Preflight check passed: ${result}`);
+      await runAction("check");
+      void vscode.window.showInformationMessage("Session check passed.");
     } catch (error) {
-      showCommandError("preflightCheck", error);
+      showActionError("preflightCheck", error);
     }
   });
 
   register("renodeWorkbench.showSessionDiagnostics", () => {
     output.show(true);
-    const header =
-      mode === "remote"
-        ? `mode=remote remote=${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port}, timeoutMs=${remoteConfig.connectTimeoutMs}`
-        : `mode=local renode=${localRunConfig.renodeBinary} resc=${localRunConfig.rescPath}`;
-    output.appendLine(diagnostics.render(header, orchestrator.diagnostics()));
+    const active = sessionStore.getActive();
+    const header = active
+      ? `active=${active.name} (${active.type}) status=${active.status}`
+      : "active=none";
+    output.appendLine(diagnostics.render(header, "Session manager diagnostics"));
   });
-
-  void recoverSession(mode, remoteExecutor, orchestrator, renodeRunConfig, diagnostics, logLine);
 }
 
 export function deactivate(): void {}
+
+async function checkSession(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  output: vscode.OutputChannel
+): Promise<void> {
+  if (session.type === "remote") {
+    const remoteExecutor = await createRemoteExecutor(session, sessionStore);
+    await remoteExecutor.checkConnection();
+    const renodeCheck = await remoteExecutor.runCommand(`[ -x "${session.renodePath}" ]`);
+    if (renodeCheck.code !== 0) {
+      throw new Error(`Remote Renode binary is not executable: ${session.renodePath}`);
+    }
+    output.appendLine(`[ok][${session.name}] remote check passed`);
+    return;
+  }
+
+  const renodeCheck = spawnSync(session.renodePath, ["--version"], { windowsHide: true });
+  if (renodeCheck.status !== 0) {
+    throw new Error(`Local Renode is not available: ${session.renodePath}`);
+  }
+
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const gdbPath = config.get<string>("gdb.path", "arm-none-eabi-gdb");
+  const gdbCheck = spawnSync(gdbPath, ["--version"], { windowsHide: true });
+  if (gdbCheck.status !== 0) {
+    throw new Error(`GDB is not available: ${gdbPath}`);
+  }
+  await access(resolveWorkspaceToken(session.workspace));
+  output.appendLine(`[ok][${session.name}] local check passed`);
+}
+
+async function startSession(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  localRuntimeMap: Map<string, LocalRenodeRuntime>,
+  output: vscode.OutputChannel
+): Promise<void> {
+  sessionStore.setStatus(session.id, "starting", "Starting session");
+
+  if (session.type === "remote") {
+    const remote = await createRemoteConnection(session, sessionStore);
+    const remoteExecutor = remote.executor;
+
+    if (session.firmwarePath && session.scriptPath) {
+      const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session));
+      const syncResult = await syncService.syncArtifacts();
+      output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
+    }
+
+    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session));
+    await controller.start();
+    output.appendLine(`[ok][${session.name}] remote renode started`);
+  } else {
+    let runtime = localRuntimeMap.get(session.id);
+    if (!runtime) {
+      runtime = new LocalRenodeRuntime(new LocalExecutor(), buildLocalConfig(session));
+      localRuntimeMap.set(session.id, runtime);
+    }
+    runtime.connect();
+    await runtime.start();
+    output.appendLine(`[ok][${session.name}] local renode started`);
+  }
+
+  sessionStore.setStatus(session.id, "running", "Renode running");
+}
+
+async function stopSession(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  localRuntimeMap: Map<string, LocalRenodeRuntime>,
+  output: vscode.OutputChannel
+): Promise<void> {
+  if (session.type === "remote") {
+    const remoteExecutor = await createRemoteExecutor(session, sessionStore);
+    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session));
+    await controller.stop();
+    output.appendLine(`[ok][${session.name}] remote renode stopped`);
+  } else {
+    stopLocalRuntime(session, localRuntimeMap, output);
+  }
+
+  sessionStore.setStatus(session.id, "stopped", "Session stopped");
+}
+
+function stopLocalRuntime(
+  session: RenodeSession,
+  localRuntimeMap: Map<string, LocalRenodeRuntime>,
+  output: vscode.OutputChannel
+): void {
+  const runtime = localRuntimeMap.get(session.id);
+  if (!runtime) {
+    return;
+  }
+  runtime.stop();
+  output.appendLine(`[ok][${session.name}] local renode stopped`);
+  localRuntimeMap.delete(session.id);
+}
+
+async function attachDebug(session: RenodeSession, debugIntegration: DebugIntegration): Promise<void> {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    throw new Error("No workspace folder is open.");
+  }
+
+  const serverHost = session.type === "remote" ? session.host ?? "127.0.0.1" : "127.0.0.1";
+  const attachConfig = {
+    name: `Debug ${session.name}`,
+    cwd: resolveWorkspaceToken(session.workspace),
+    program: resolveWorkspaceToken(session.firmwarePath ?? "${workspaceFolder}/build/firmware.elf", workspace),
+    miDebuggerPath: config.get<string>("gdb.path", "arm-none-eabi-gdb"),
+    serverAddress: toServerAddress(serverHost, session.gdbPort),
+    targetArchitecture: config.get<string>("gdb.targetArchitecture", "arm")
+  };
+
+  await debugIntegration.attach(attachConfig);
+}
+
+async function createRemoteExecutor(session: RenodeSession, sessionStore: RenodeSessionStore): Promise<RemoteExecutor> {
+  const remote = await createRemoteConnection(session, sessionStore);
+  return remote.executor;
+}
+
+async function createRemoteConnection(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore
+): Promise<{ executor: RemoteExecutor; config: RemoteConfig }> {
+  const host = session.host?.trim();
+  const user = session.user?.trim();
+  if (!host || !user) {
+    throw new Error("Remote session host and user are required.");
+  }
+
+  const authMethod = session.auth?.method ?? "agent";
+  const secret = await sessionStore.getSessionSecret(session.id);
+  let password = authMethod === "password" ? secret.password : undefined;
+  const config: RemoteConfig = {
+    host,
+    user,
+    port: session.port ?? 22,
+    connectTimeoutMs: 5000,
+    identityFile: authMethod === "key" ? session.auth?.keyPath : undefined,
+    password
+  };
+
+  if (authMethod === "password" && !password) {
+    password = await vscode.window.showInputBox({
+      title: `Password for ${session.name}`,
+      password: true,
+      ignoreFocusOut: true
+    });
+    if (!password) {
+      throw new Error("Remote password is required.");
+    }
+    await sessionStore.setSessionSecret(session.id, password, undefined);
+    return {
+      executor: new RemoteExecutor({
+        ...config,
+        password
+      }),
+      config: {
+        ...config,
+        password
+      }
+    };
+  }
+
+  if (authMethod === "key" && !config.identityFile) {
+    throw new Error("Remote key auth requires keyPath.");
+  }
+
+  return {
+    executor: new RemoteExecutor(config),
+    config
+  };
+}
+
+function buildLocalConfig(session: RenodeSession): LocalRenodeConfig {
+  if (!session.scriptPath) {
+    throw new Error("Local session requires scriptPath.");
+  }
+  return {
+    renodeBinary: resolveWorkspaceToken(session.renodePath),
+    rescPath: resolveWorkspaceToken(session.scriptPath),
+    cwd: resolveWorkspaceToken(session.workspace),
+    gdbHost: "127.0.0.1",
+    gdbPort: session.gdbPort,
+    readyTimeoutMs: 15000,
+    readyPollIntervalMs: 500
+  };
+}
+
+function buildRenodeRunConfig(session: RenodeSession): RenodeRunConfig {
+  return {
+    remoteRescPath: session.scriptPath ?? `${session.workspace}/platform.resc`,
+    renodeBinary: session.renodePath,
+    gdbHost: session.host ?? "127.0.0.1",
+    gdbPort: session.gdbPort,
+    readyTimeoutMs: 15000,
+    readyPollIntervalMs: 500
+  };
+}
+
+function buildSyncConfig(session: RenodeSession): ArtifactSyncConfig {
+  if (!session.firmwarePath || !session.scriptPath) {
+    throw new Error("Artifact sync requires firmwarePath and scriptPath.");
+  }
+
+  return {
+    localElfPath: resolveWorkspaceToken(session.firmwarePath),
+    localRescPath: resolveWorkspaceToken(session.scriptPath),
+    remoteWorkspaceDir: session.workspace
+  };
+}
+
+function resolveWorkspaceToken(value: string, workspacePath?: string): string {
+  const workspace = workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    return value.replace(/^~(?=$|[\\/])/, homedir());
+  }
+  return value.replace(/\$\{workspaceFolder\}/g, workspace).replace(/^~(?=$|[\\/])/, homedir());
+}
 
 function formatError(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
   return String(error);
-}
-
-function formatErrorWithHint(error: unknown): string {
-  const base = formatError(error);
-  if (base.includes("Permission denied")) {
-    return `${base}. Hint: set renodeWorkbench.remote.identityFile or verify SSH password/key.`;
-  }
-  if (base.includes("GDB port is not ready")) {
-    return `${base}. Hint: verify Renode StartGdbServer port and firewall.`;
-  }
-  if (base.includes("ENOENT")) {
-    return `${base}. Hint: verify local file paths and tool installation.`;
-  }
-  return base;
-}
-
-async function recoverSession(
-  mode: "remote" | "local",
-  remoteExecutor: RemoteExecutor,
-  orchestrator: WorkflowOrchestrator,
-  renodeRunConfig: { gdbHost: string; gdbPort: number },
-  diagnostics: DiagnosticsService,
-  logLine: (line: string) => void
-): Promise<void> {
-  try {
-    if (mode !== "remote") {
-      return;
-    }
-    await remoteExecutor.checkConnection();
-    const running = await remoteExecutor.runCommand("pgrep -x renode");
-    if (running.code !== 0) {
-      return;
-    }
-    orchestrator.recoverConnected();
-    const gdbReady = await probeTcpOpen(renodeRunConfig.gdbHost, renodeRunConfig.gdbPort, 800);
-    if (gdbReady) {
-      orchestrator.recoverRenodeReady();
-    }
-    const line = gdbReady
-      ? `[ok] recovery -> renodeReady (${renodeRunConfig.gdbHost}:${renodeRunConfig.gdbPort})`
-      : "[ok] recovery -> connected (renode running without ready gdb port)";
-    logLine(line);
-    diagnostics.recordCommand("recovery", "ok", line);
-  } catch (error) {
-    diagnostics.recordCommand("recovery", "error", formatError(error));
-    logLine(`[error] recovery: ${formatError(error)}`);
-  }
-}
-
-async function runPreflightCheck(
-  mode: "remote" | "local",
-  remoteExecutor: RemoteExecutor,
-  remoteHost: string,
-  remoteRenodeBinary: string
-): Promise<string> {
-  if (mode === "remote") {
-    await remoteExecutor.checkConnection();
-    const remoteRenode = await remoteExecutor.runCommand(`[ -x "${remoteRenodeBinary}" ]`);
-    if (remoteRenode.code !== 0) {
-      throw new Error(`Remote renode binary not executable: ${remoteRenodeBinary}`);
-    }
-    return `remote host=${remoteHost}, renode=${remoteRenodeBinary}`;
-  }
-
-  const renodeCheck = spawnSync("renode", ["--version"], { windowsHide: true });
-  if (renodeCheck.status !== 0) {
-    throw new Error("Local Renode is not available in PATH.");
-  }
-  const gdbCheck = spawnSync("arm-none-eabi-gdb", ["--version"], { windowsHide: true });
-  if (gdbCheck.status !== 0) {
-    throw new Error("arm-none-eabi-gdb is not available in PATH.");
-  }
-  await access("."); // local filesystem basic permission probe
-  return "local renode/gdb available";
 }
