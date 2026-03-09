@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ArtifactSyncConfig } from "./artifact-sync-service";
+import { RenodeRunConfig } from "./renode-controller";
 import { RemoteConfig } from "./remote-executor";
 
 export function getRemoteConfig(): RemoteConfig {
@@ -31,6 +32,21 @@ export function getArtifactSyncConfig(): ArtifactSyncConfig {
     localElfPath,
     localRescPath,
     remoteWorkspaceDir
+  };
+}
+
+export function getRenodeRunConfig(remoteHost: string): RenodeRunConfig {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  return {
+    remoteRescPath: config.get<string>(
+      "renode.remoteRescPath",
+      "/home/orangepi/object/renode_portable/platform.resc"
+    ),
+    renodeBinary: config.get<string>("renode.binary", "/home/orangepi/object/renode_portable/renode"),
+    gdbHost: config.get<string>("renode.gdbHost", remoteHost),
+    gdbPort: config.get<number>("renode.gdbPort", 3333),
+    readyTimeoutMs: config.get<number>("renode.readyTimeoutMs", 15000),
+    readyPollIntervalMs: config.get<number>("renode.readyPollIntervalMs", 500)
   };
 }
 

@@ -1,8 +1,9 @@
 import * as vscode from "vscode";
 import { SessionStateStore } from "./application/session-state-store";
 import { WorkflowOrchestrator } from "./application/workflow-orchestrator";
-import { getArtifactSyncConfig, getRemoteConfig } from "./infrastructure/config";
+import { getArtifactSyncConfig, getRemoteConfig, getRenodeRunConfig } from "./infrastructure/config";
 import { ArtifactSyncService } from "./infrastructure/artifact-sync-service";
+import { RenodeController } from "./infrastructure/renode-controller";
 import { RemoteExecutor } from "./infrastructure/remote-executor";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -11,6 +12,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const orchestrator = new WorkflowOrchestrator(stateStore);
   const remoteConfig = getRemoteConfig();
   const remoteExecutor = new RemoteExecutor(remoteConfig);
+  const renodeController = new RenodeController(remoteExecutor, getRenodeRunConfig(remoteConfig.host));
 
   context.subscriptions.push(output);
 
@@ -39,6 +41,8 @@ export function activate(context: vscode.ExtensionContext): void {
       output.appendLine(
         `[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`
       );
+      await renodeController.start();
+      output.appendLine("[ok] renodeController.start -> gdb ready");
       orchestrator.startSimulation();
       output.appendLine(`[ok] startSimulation -> ${stateStore.getState()}`);
     } catch (error) {
@@ -57,8 +61,10 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  register("renodeWorkbench.stopSimulation", () => {
+  register("renodeWorkbench.stopSimulation", async () => {
     try {
+      await renodeController.stop();
+      output.appendLine("[ok] renodeController.stop");
       orchestrator.stopSimulation();
       output.appendLine(`[ok] stopSimulation -> ${stateStore.getState()}`);
     } catch (error) {
