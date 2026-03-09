@@ -46,6 +46,14 @@ export class DiagnosticsService {
     ].join("\n");
   }
 
+  public getRecentLogs(limit: number = 10): readonly string[] {
+    return this.logs.slice(Math.max(0, this.logs.length - limit));
+  }
+
+  public getRecentCommands(limit: number = 10): readonly Readonly<CommandRecord>[] {
+    return this.commands.slice(Math.max(0, this.commands.length - limit));
+  }
+
   private trim<T>(items: T[], max: number): void {
     if (items.length <= max) {
       return;

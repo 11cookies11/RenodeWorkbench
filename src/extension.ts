@@ -19,6 +19,7 @@ import { LocalRenodeRuntime } from "./infrastructure/local-renode-runtime";
 import { RenodeController } from "./infrastructure/renode-controller";
 import { RemoteExecutor } from "./infrastructure/remote-executor";
 import { probeTcpOpen } from "./infrastructure/tcp-wait";
+import { ControlPanel } from "./ui/control-panel";
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Renode Workbench");
@@ -34,6 +35,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const renodeController = new RenodeController(remoteExecutor, renodeRunConfig);
   const localRuntime = new LocalRenodeRuntime(new LocalExecutor(), localRunConfig);
   const debugIntegration = new DebugIntegration();
+  const panel = new ControlPanel();
+  let panelMessageDisposable: vscode.Disposable | undefined;
 
   context.subscriptions.push(output, statusBar);
 
@@ -48,6 +51,12 @@ export function activate(context: vscode.ExtensionContext): void {
       "renodeWorkbench.canStop",
       state === "renodeReady" || state === "debugging"
     );
+    panel.update({
+      mode,
+      status: state,
+      logs: diagnostics.getRecentLogs(12),
+      commands: diagnostics.getRecentCommands(12).map((item) => `[${item.status}] ${item.command}: ${item.detail}`)
+    });
   };
   context.subscriptions.push({ dispose: stateStore.onChange(() => void refreshUi()) });
   void refreshUi();
@@ -131,6 +140,19 @@ export function activate(context: vscode.ExtensionContext): void {
   const register = (command: string, handler: () => void | Thenable<void>) => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
   };
+
+  register("renodeWorkbench.openControlPanel", () => {
+    panel.show(context);
+    if (!panelMessageDisposable) {
+      panelMessageDisposable = panel.onDidReceiveCommand((command) => {
+        void vscode.commands.executeCommand(command);
+      });
+      if (panelMessageDisposable) {
+        context.subscriptions.push(panelMessageDisposable);
+      }
+    }
+    void refreshUi();
+  });
 
   register("renodeWorkbench.connectRemote", async () => {
     try {

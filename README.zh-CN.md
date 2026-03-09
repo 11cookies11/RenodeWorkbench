@@ -42,6 +42,7 @@
 
 ## 命令
 
+- `Renode: Open Control Panel`
 - `Renode: Connect Remote`
 - `Renode: Start Simulation`
 - `Renode: Start And Attach GDB`
