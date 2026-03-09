@@ -2,6 +2,7 @@ import { access } from "node:fs/promises";
 import { basename } from "node:path";
 import { spawn } from "node:child_process";
 import { RemoteConfig } from "./remote-executor";
+import { openSftp, withSshClient } from "./ssh2-client";
 
 export type ArtifactSyncConfig = {
   readonly localElfPath: string;
@@ -34,6 +35,10 @@ export class ArtifactSyncService {
   }
 
   private copyWithScp(localPath: string, remotePath: string): Promise<void> {
+    if (this.remoteConfig.password || this.remoteConfig.identityFile) {
+      return this.copyWithSftp(localPath, remotePath);
+    }
+
     const args = buildScpArgs(this.remoteConfig, localPath, remotePath);
     return new Promise<void>((resolve, reject) => {
       const child = spawn("scp", args, { windowsHide: true });
@@ -50,6 +55,21 @@ export class ArtifactSyncService {
           return;
         }
         reject(new Error(`scp failed (${code}): ${stderr || "unknown error"}`));
+      });
+    });
+  }
+
+  private copyWithSftp(localPath: string, remotePath: string): Promise<void> {
+    return withSshClient(this.remoteConfig, async (client) => {
+      const sftp = await openSftp(client);
+      await new Promise<void>((resolve, reject) => {
+        sftp.fastPut(localPath, remotePath, (error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
       });
     });
   }

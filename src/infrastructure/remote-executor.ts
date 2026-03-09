@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { withSshClient } from "./ssh2-client";
 
 export type RemoteConfig = {
   readonly host: string;
@@ -6,6 +7,7 @@ export type RemoteConfig = {
   readonly port: number;
   readonly connectTimeoutMs: number;
   readonly identityFile?: string;
+  readonly password?: string;
 };
 
 export type CommandResult = {
@@ -25,6 +27,10 @@ export class RemoteExecutor {
   }
 
   public runCommand(command: string): Promise<CommandResult> {
+    if (this.config.password || this.config.identityFile) {
+      return this.runCommandViaSsh2(command);
+    }
+
     const args = buildSshArgs(this.config, command);
 
     return new Promise<CommandResult>((resolve, reject) => {
@@ -46,6 +52,37 @@ export class RemoteExecutor {
           code: code ?? -1,
           stdout,
           stderr
+        });
+      });
+    });
+  }
+
+  private runCommandViaSsh2(command: string): Promise<CommandResult> {
+    return withSshClient(this.config, (client) => {
+      return new Promise<CommandResult>((resolve, reject) => {
+        client.exec(command, (error, stream) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          let stdout = "";
+          let stderr = "";
+          let exitCode = 0;
+
+          stream.on("data", (data: Buffer) => {
+            stdout += data.toString();
+          });
+          stream.stderr.on("data", (data: Buffer) => {
+            stderr += data.toString();
+          });
+          stream.on("close", (code: number | undefined) => {
+            exitCode = code ?? 0;
+            resolve({
+              code: exitCode,
+              stdout,
+              stderr
+            });
+          });
         });
       });
     });
