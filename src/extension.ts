@@ -1,6 +1,7 @@
 ﻿import { access } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import * as vscode from "vscode";
 import { DiagnosticsService } from "./application/diagnostics-service";
 import { RenodeSessionStore } from "./application/renode-session-store";
@@ -21,9 +22,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   const diagnostics = new DiagnosticsService();
   const debugIntegration = new DebugIntegration();
-  const sessionStore = new RenodeSessionStore(context);
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const sessionConfigPath = workspaceRoot ? join(workspaceRoot, ".vscode", "renode-sessions.json") : undefined;
+  const sessionStore = new RenodeSessionStore(context, { configFilePath: sessionConfigPath });
   const localRuntimeMap = new Map<string, LocalRenodeRuntime>();
   const tunnelManager = new SshTunnelManager();
+  const sessionConfig = sessionStore.getConfigFilePath();
 
   const panel = new ControlPanel(
     {
@@ -95,8 +99,16 @@ export function activate(context: vscode.ExtensionContext): void {
       void tunnelManager.closeAll();
     })
   );
+  if (sessionConfig) {
+    const watcher = vscode.workspace.createFileSystemWatcher(sessionConfig);
+    watcher.onDidCreate(() => void sessionStore.reloadFromConfigFile());
+    watcher.onDidChange(() => void sessionStore.reloadFromConfigFile());
+    watcher.onDidDelete(() => void sessionStore.reloadFromConfigFile(true));
+    context.subscriptions.push(watcher);
+  }
   panel.show(context);
   void refreshUi();
+  void sessionStore.reloadFromConfigFile();
 
   const logLine = (line: string) => {
     output.appendLine(line);
@@ -233,6 +245,28 @@ export function activate(context: vscode.ExtensionContext): void {
       ? `active=${active.name} (${active.type}) status=${active.status}`
       : "active=none";
     output.appendLine(diagnostics.render(header, "Session manager diagnostics"));
+  });
+
+  register("renodeWorkbench.sessions.importFromFile", async () => {
+    try {
+      const loaded = await sessionStore.reloadFromConfigFile();
+      if (!loaded) {
+        void vscode.window.showWarningMessage("Session file not found: .vscode/renode-sessions.json");
+        return;
+      }
+      void vscode.window.showInformationMessage("Sessions reloaded from .vscode/renode-sessions.json");
+    } catch (error) {
+      showActionError("sessions.importFromFile", error);
+    }
+  });
+
+  register("renodeWorkbench.sessions.exportToFile", async () => {
+    try {
+      await sessionStore.syncToConfigFile();
+      void vscode.window.showInformationMessage("Sessions exported to .vscode/renode-sessions.json");
+    } catch (error) {
+      showActionError("sessions.exportToFile", error);
+    }
   });
 }
 
@@ -577,3 +611,7 @@ function toSessionDraft(
         : undefined
   };
 }
+
+
+
+

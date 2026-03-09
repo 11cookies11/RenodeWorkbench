@@ -1,0 +1,36 @@
+﻿{
+  "version": 1,
+  "activeSessionId": "local-stm32",
+  "sessions": [
+    {
+      "id": "local-stm32",
+      "name": "local-stm32",
+      "type": "local",
+      "renodePath": "renode",
+      "workspace": "${workspaceFolder}",
+      "scriptPath": "${workspaceFolder}/renode/platform.resc",
+      "firmwarePath": "${workspaceFolder}/build/firmware.elf",
+      "gdbPort": 3333,
+      "status": "idle",
+      "updatedAt": 0
+    },
+    {
+      "id": "remote-board",
+      "name": "remote-board",
+      "type": "remote",
+      "renodePath": "/home/orangepi/object/renode_portable/renode",
+      "workspace": "/home/orangepi/object/renode_portable",
+      "scriptPath": "/home/orangepi/object/renode_portable/platform.resc",
+      "firmwarePath": "${workspaceFolder}/build/firmware.elf",
+      "gdbPort": 3333,
+      "host": "192.168.31.135",
+      "user": "root",
+      "port": 22,
+      "auth": {
+        "method": "agent"
+      },
+      "status": "idle",
+      "updatedAt": 0
+    }
+  ]
+}

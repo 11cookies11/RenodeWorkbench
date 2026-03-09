@@ -29,7 +29,9 @@
     "onCommand:renodeWorkbench.restartFirmware",
     "onCommand:renodeWorkbench.stopSimulation",
     "onCommand:renodeWorkbench.showSessionDiagnostics",
-    "onCommand:renodeWorkbench.preflightCheck"
+    "onCommand:renodeWorkbench.preflightCheck",
+    "onCommand:renodeWorkbench.sessions.importFromFile",
+    "onCommand:renodeWorkbench.sessions.exportToFile"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -69,6 +71,14 @@
       {
         "command": "renodeWorkbench.preflightCheck",
         "title": "Renode: Preflight Check"
+      },
+      {
+        "command": "renodeWorkbench.sessions.importFromFile",
+        "title": "Renode: Sessions Import From File"
+      },
+      {
+        "command": "renodeWorkbench.sessions.exportToFile",
+        "title": "Renode: Sessions Export To File"
       }
     ],
     "viewsContainers": {

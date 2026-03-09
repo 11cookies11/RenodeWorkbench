@@ -1,4 +1,6 @@
-﻿import * as vscode from "vscode";
+﻿import type * as vscode from "vscode";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import {
   createSessionFromDraft,
   type RenodeSession,
@@ -15,12 +17,21 @@ type PersistedState = {
   readonly activeSessionId?: string;
 };
 
+type ConfigFileState = {
+  readonly version: 1;
+  readonly activeSessionId?: string;
+  readonly sessions: readonly RenodeSession[];
+};
+
 export class RenodeSessionStore {
   private sessions: RenodeSession[] = [];
   private activeSessionId: string | undefined;
   private readonly listeners = new Set<() => void>();
 
-  public constructor(private readonly context: vscode.ExtensionContext) {
+  public constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly options?: { readonly configFilePath?: string }
+  ) {
     const persisted = this.context.workspaceState.get<PersistedState>(STORE_KEY);
     this.sessions = [...(persisted?.sessions ?? [])];
     this.activeSessionId =
@@ -40,6 +51,46 @@ export class RenodeSessionStore {
 
   public getActiveId(): string | undefined {
     return this.activeSessionId;
+  }
+
+  public getConfigFilePath(): string | undefined {
+    return this.options?.configFilePath;
+  }
+
+  public async reloadFromConfigFile(clearOnMissing = false): Promise<boolean> {
+    const path = this.getConfigFilePath();
+    if (!path) {
+      return false;
+    }
+
+    try {
+      const raw = await readFile(path, "utf8");
+      const parsed = JSON.parse(raw) as ConfigFileState;
+      if (!Array.isArray(parsed.sessions)) {
+        throw new Error("Invalid renode-sessions.json: sessions must be an array.");
+      }
+      this.sessions = parsed.sessions.map((item) => this.normalizeSession(item));
+      this.activeSessionId = parsed.activeSessionId ?? this.sessions[0]?.id;
+      await this.persistWorkspaceStateOnly();
+      this.emitChange();
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("ENOENT")) {
+        if (clearOnMissing) {
+          this.sessions = [];
+          this.activeSessionId = undefined;
+          await this.persistWorkspaceStateOnly();
+          this.emitChange();
+        }
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  public async syncToConfigFile(): Promise<void> {
+    await this.persistConfigFile();
   }
 
   public create(draft: SessionDraft): RenodeSession {
@@ -144,11 +195,30 @@ export class RenodeSessionStore {
   }
 
   private async persist(): Promise<void> {
+    await this.persistWorkspaceStateOnly();
+    await this.persistConfigFile();
+  }
+
+  private async persistWorkspaceStateOnly(): Promise<void> {
     await this.context.workspaceState.update(STORE_KEY, {
       sessions: this.sessions,
       activeSessionId: this.activeSessionId
     } satisfies PersistedState);
     await this.context.workspaceState.update(ACTIVE_KEY, this.activeSessionId);
+  }
+
+  private async persistConfigFile(): Promise<void> {
+    const path = this.getConfigFilePath();
+    if (!path) {
+      return;
+    }
+    const payload: ConfigFileState = {
+      version: 1,
+      activeSessionId: this.activeSessionId,
+      sessions: this.sessions
+    };
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   }
 
   private async deleteSessionSecret(id: string): Promise<void> {
@@ -186,5 +256,13 @@ export class RenodeSessionStore {
         throw new Error("Remote SSH port must be a valid TCP port.");
       }
     }
+  }
+
+  private normalizeSession(item: RenodeSession): RenodeSession {
+    return {
+      ...item,
+      status: item.status ?? "idle",
+      updatedAt: item.updatedAt ?? Date.now()
+    };
   }
 }
