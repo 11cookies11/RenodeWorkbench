@@ -2,7 +2,7 @@
 
 ## 0. 进度快照（2026-03-09）
 
-- `M5`：阻塞（SSH 认证失败），见 `docs/m5-validation-log.md`。
+- `M5`：部分通过（connect/sync/start/stop），`attach` 阻塞（缺少本机 `arm-none-eabi-gdb`），见 `docs/m5-validation-log.md`。
 - `M6`：已完成（Start And Attach、Restart、错误提示增强、Preflight Check）。
 - `M7`：未开始。
 - `M8`：未开始。
