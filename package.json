@@ -4,6 +4,14 @@
   "description": "Manage local or remote Renode sessions from VS Code.",
   "version": "0.0.1",
   "publisher": "11cookies11",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/11cookies11/RenodeWorkbench.git"
+  },
+  "homepage": "https://github.com/11cookies11/RenodeWorkbench",
+  "bugs": {
+    "url": "https://github.com/11cookies11/RenodeWorkbench/issues"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },

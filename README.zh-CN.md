@@ -1,33 +1,69 @@
-# <PROJECT_NAME>
+# Renode Workbench
 
-<SHORT_DESCRIPTION>
+在 VS Code 中管理本地或远端 Renode 会话，支持文件同步、启动、调试附加、诊断与恢复。
 
 语言：简体中文 | [English](README.md)
 
-## 这是什么
+## 功能
 
-这是一个“无技术栈绑定”的 GitHub 模板仓库，用来快速开始任何类型的项目（库 / 服务 / 脚本 / 文档 / 学习记录等）。
+- 远端模式流程：连接、同步产物、启动 Renode、附加 GDB、停止。
+- 本地模式流程：启动本机 Renode 并附加本机 GDB。
+- 一键命令：`Start And Attach GDB`、`Restart Firmware`、`Preflight Check`。
+- 诊断输出：最近命令/日志与启动恢复信息。
 
-首次使用时，通常需要替换以下占位符：
+## 依赖
 
-- `<PROJECT_NAME>`：项目名称
-- `<SHORT_DESCRIPTION>`：一句话简介
-- `LICENSE`：选择合适的许可证
-- `.github/ISSUE_TEMPLATE/*`：按需调整 Issue 模板
+- VS Code 1.90+
+- Node.js 20+（开发环境）
+- 目标环境可用的 Renode（远端或本地）
+- 调试所需 GDB（`arm-none-eabi-gdb`）
 
-## 如何使用（作为模板）
+## 配置
 
-1. 在 GitHub 上点击 **Use this template** 创建新仓库
-2. 修改 `README.md` 与基础信息文件（如 `LICENSE`、`CONTRIBUTING.md`）
-3. 添加你的代码 / 文档
+通用：
 
-## 仓库约定（建议）
+- `renodeWorkbench.mode`：`remote` 或 `local`
+- `renodeWorkbench.gdb.path`：建议配置 `arm-none-eabi-gdb.exe` 绝对路径
 
-- 变更记录：`CHANGELOG.md`（Keep a Changelog 风格）
-- 提交信息与 PR 标题：Conventional Commits（例如 `feat:`、`fix:`、`chore:`）
-- 社区文档：`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`
-- Issue / PR 模板：`.github/`
+远端模式：
+
+- `renodeWorkbench.remote.host`
+- `renodeWorkbench.remote.user`
+- `renodeWorkbench.remote.port`
+- `renodeWorkbench.remote.password`（或 `renodeWorkbench.remote.identityFile`）
+- `renodeWorkbench.remote.workspaceDir`
+
+本地模式：
+
+- `renodeWorkbench.local.renodeBinary`
+- `renodeWorkbench.local.rescPath`
+- `renodeWorkbench.local.gdbHost`
+- `renodeWorkbench.local.gdbPort`
+
+## 命令
+
+- `Renode: Connect Remote`
+- `Renode: Start Simulation`
+- `Renode: Start And Attach GDB`
+- `Renode: Attach GDB`
+- `Renode: Restart Firmware`
+- `Renode: Stop Simulation`
+- `Renode: Preflight Check`
+- `Renode: Show Session Diagnostics`
+
+## 开发
+
+```bash
+npm install
+npm run test
+```
+
+运行扩展开发宿主：
+
+1. 用 VS Code 打开本仓库。
+2. 按 `F5`。
+3. 在 Extension Development Host 中从命令面板执行命令。
 
 ## 许可证
 
-见 `LICENSE`。
+见 [LICENSE](LICENSE)。

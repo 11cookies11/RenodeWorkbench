@@ -1,34 +1,69 @@
-# <PROJECT_NAME>
+# Renode Workbench
 
-<SHORT_DESCRIPTION>
+Manage local or remote Renode sessions from VS Code, including sync, start, debug attach, diagnostics, and recovery.
 
 Language: English | [简体中文](README.zh-CN.md)
 
-## Overview
+## Features
 
-This is a tech-agnostic GitHub template repository for quickly bootstrapping
-any kind of project (library / service / scripts / docs / learning notes).
+- Remote mode workflow: connect, sync artifacts, start Renode, attach GDB, stop.
+- Local mode workflow: start local Renode and attach local GDB.
+- One-click commands: `Start And Attach GDB`, `Restart Firmware`, `Preflight Check`.
+- Diagnostics output with recent commands/logs and startup recovery.
 
-On first use, replace these placeholders:
+## Requirements
 
-- `<PROJECT_NAME>`: project name
-- `<SHORT_DESCRIPTION>`: one-line description
-- `LICENSE`: choose a license that fits your project
-- `.github/ISSUE_TEMPLATE/*`: adjust issue templates to your needs
+- VS Code 1.90+
+- Node.js 20+ (for development)
+- Renode available on target environment (remote or local)
+- GDB (`arm-none-eabi-gdb`) available for debug attach
 
-## Getting started (as a template)
+## Configuration
 
-1. Click **Use this template** on GitHub to create a new repository
-2. Update `README.md` and other basics (e.g. `LICENSE`, `CONTRIBUTING.md`)
-3. Add your code / docs
+Common:
 
-## Conventions (recommended)
+- `renodeWorkbench.mode`: `remote` or `local`
+- `renodeWorkbench.gdb.path`: absolute path to `arm-none-eabi-gdb.exe` (recommended)
 
-- Changelog: `CHANGELOG.md` (Keep a Changelog style)
-- Commit messages & PR titles: Conventional Commits (e.g. `feat:`, `fix:`, `chore:`)
-- Community docs: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
-- Issue / PR templates: `.github/`
+Remote mode:
+
+- `renodeWorkbench.remote.host`
+- `renodeWorkbench.remote.user`
+- `renodeWorkbench.remote.port`
+- `renodeWorkbench.remote.password` (or `renodeWorkbench.remote.identityFile`)
+- `renodeWorkbench.remote.workspaceDir`
+
+Local mode:
+
+- `renodeWorkbench.local.renodeBinary`
+- `renodeWorkbench.local.rescPath`
+- `renodeWorkbench.local.gdbHost`
+- `renodeWorkbench.local.gdbPort`
+
+## Commands
+
+- `Renode: Connect Remote`
+- `Renode: Start Simulation`
+- `Renode: Start And Attach GDB`
+- `Renode: Attach GDB`
+- `Renode: Restart Firmware`
+- `Renode: Stop Simulation`
+- `Renode: Preflight Check`
+- `Renode: Show Session Diagnostics`
+
+## Development
+
+```bash
+npm install
+npm run test
+```
+
+Run extension host:
+
+1. Open this repository in VS Code.
+2. Press `F5`.
+3. In Extension Development Host, run commands from the command palette.
 
 ## License
 
-See `LICENSE`.
+See [LICENSE](LICENSE).
