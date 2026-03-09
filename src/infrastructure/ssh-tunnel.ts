@@ -14,6 +14,7 @@ export type SshTunnelConfig = {
 export type SshTunnelHandle = {
   readonly localHost: string;
   readonly localPort: number;
+  isAlive: () => boolean;
   close: () => Promise<void>;
 };
 
@@ -21,21 +22,56 @@ type LiveTunnel = {
   readonly handle: SshTunnelHandle;
 };
 
+type OpenTunnelFn = (
+  config: SshTunnelConfig,
+  onClosed: () => void
+) => Promise<SshTunnelHandle>;
+
 export class SshTunnelManager {
   private readonly tunnels = new Map<string, LiveTunnel>();
+  private readonly inflight = new Map<string, Promise<SshTunnelHandle>>();
+
+  public constructor(private readonly opener: OpenTunnelFn = openSshTunnel) {}
 
   public async ensure(sessionId: string, config: SshTunnelConfig): Promise<SshTunnelHandle> {
     const existing = this.tunnels.get(sessionId);
-    if (existing) {
+    if (existing && existing.handle.isAlive()) {
       return existing.handle;
     }
+    if (existing) {
+      this.tunnels.delete(sessionId);
+      await existing.handle.close();
+    }
 
-    const handle = await openSshTunnel(config);
-    this.tunnels.set(sessionId, { handle });
-    return handle;
+    const pending = this.inflight.get(sessionId);
+    if (pending) {
+      return pending;
+    }
+
+    const build = this.opener(config, () => {
+      const tracked = this.tunnels.get(sessionId);
+      if (tracked && !tracked.handle.isAlive()) {
+        this.tunnels.delete(sessionId);
+      }
+    })
+      .then((handle) => {
+        this.tunnels.set(sessionId, { handle });
+        return handle;
+      })
+      .finally(() => {
+        this.inflight.delete(sessionId);
+      });
+
+    this.inflight.set(sessionId, build);
+    return build;
   }
 
   public async close(sessionId: string): Promise<void> {
+    const pending = this.inflight.get(sessionId);
+    if (pending) {
+      await pending.catch(() => undefined);
+    }
+
     const existing = this.tunnels.get(sessionId);
     if (!existing) {
       return;
@@ -45,6 +81,11 @@ export class SshTunnelManager {
   }
 
   public async closeAll(): Promise<void> {
+    const pending = [...this.inflight.values()];
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+    }
+
     const entries = [...this.tunnels.entries()];
     this.tunnels.clear();
     for (const [, tunnel] of entries) {
@@ -53,11 +94,13 @@ export class SshTunnelManager {
   }
 }
 
-async function openSshTunnel(config: SshTunnelConfig): Promise<SshTunnelHandle> {
+async function openSshTunnel(config: SshTunnelConfig, onClosed: () => void): Promise<SshTunnelHandle> {
   const localHost = config.localHost ?? "127.0.0.1";
   const localPort = config.localPort ?? 0;
   const client = new Client();
   const connect = await buildConnectConfig(config.remote);
+  connect.keepaliveInterval = 10_000;
+  connect.keepaliveCountMax = 3;
 
   await new Promise<void>((resolve, reject) => {
     client.once("ready", () => resolve());
@@ -83,15 +126,29 @@ async function openSshTunnel(config: SshTunnelConfig): Promise<SshTunnelHandle> 
     );
   });
 
-  client.once("close", () => {
-    server.close();
+  let alive = true;
+  let closePromise: Promise<void> | undefined;
+  const markClosed = () => {
+    if (!alive) {
+      return;
+    }
+    alive = false;
+    onClosed();
+    void closeServer(server);
+  };
+
+  client.on("close", () => {
+    markClosed();
   });
-  client.once("error", () => {
-    server.close();
+  client.on("error", () => {
+    markClosed();
   });
 
   await new Promise<void>((resolve, reject) => {
-    server.once("error", (error) => reject(error));
+    server.once("error", (error) => {
+      markClosed();
+      reject(error);
+    });
     server.listen(localPort, localHost, () => resolve());
   });
 
@@ -105,9 +162,17 @@ async function openSshTunnel(config: SshTunnelConfig): Promise<SshTunnelHandle> 
   return {
     localHost: address.address,
     localPort: address.port,
+    isAlive: () => alive,
     close: async () => {
-      await closeServer(server);
-      client.end();
+      if (closePromise) {
+        return closePromise;
+      }
+      closePromise = (async () => {
+        markClosed();
+        await closeServer(server);
+        client.end();
+      })();
+      return closePromise;
     }
   };
 }
@@ -117,4 +182,3 @@ function closeServer(server: Server): Promise<void> {
     server.close(() => resolve());
   });
 }
-
