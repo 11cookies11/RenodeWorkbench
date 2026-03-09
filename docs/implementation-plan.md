@@ -5,7 +5,7 @@
 - `M5`：已完成（connect/sync/start/attach/stop 实机通过），见 `docs/m5-validation-log.md`。
 - `M6`：已完成（Start And Attach、Restart、错误提示增强、Preflight Check）。
 - `M7`：已完成（README/CI/CHANGELOG/打包检查通过）。
-- `M8`：未开始。
+- `M8`：已完成（最小 Webview 控制面板 + 状态/诊断联动）。
 
 ## 1. 当前基线
 
