@@ -4,11 +4,15 @@ import { WorkflowOrchestrator } from "./application/workflow-orchestrator";
 import {
   getArtifactSyncConfig,
   getDebugAttachConfig,
+  getLocalRenodeConfig,
+  getMode,
   getRemoteConfig,
   getRenodeRunConfig
 } from "./infrastructure/config";
 import { ArtifactSyncService } from "./infrastructure/artifact-sync-service";
 import { DebugIntegration } from "./infrastructure/debug-integration";
+import { LocalExecutor } from "./infrastructure/local-executor";
+import { LocalRenodeRuntime } from "./infrastructure/local-renode-runtime";
 import { RenodeController } from "./infrastructure/renode-controller";
 import { RemoteExecutor } from "./infrastructure/remote-executor";
 
@@ -16,10 +20,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Renode Workbench");
   const stateStore = new SessionStateStore();
   const orchestrator = new WorkflowOrchestrator(stateStore);
+  const mode = getMode();
   const remoteConfig = getRemoteConfig();
   const renodeRunConfig = getRenodeRunConfig(remoteConfig.host);
+  const localRunConfig = getLocalRenodeConfig();
   const remoteExecutor = new RemoteExecutor(remoteConfig);
   const renodeController = new RenodeController(remoteExecutor, renodeRunConfig);
+  const localRuntime = new LocalRenodeRuntime(new LocalExecutor(), localRunConfig);
   const debugIntegration = new DebugIntegration();
 
   context.subscriptions.push(output);
@@ -30,10 +37,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
   register("renodeWorkbench.connectRemote", async () => {
     try {
-      await remoteExecutor.checkConnection();
+      if (mode === "remote") {
+        await remoteExecutor.checkConnection();
+      } else {
+        localRuntime.connect();
+      }
       orchestrator.connectRemote();
       output.appendLine(
-        `[ok] connectRemote -> ${stateStore.getState()} (${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port})`
+        mode === "remote"
+          ? `[ok] connectRemote -> ${stateStore.getState()} (${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port})`
+          : `[ok] connectRemote(local) -> ${stateStore.getState()}`
       );
     } catch (error) {
       output.appendLine(`[error] connectRemote: ${formatError(error)}`);
@@ -43,14 +56,19 @@ export function activate(context: vscode.ExtensionContext): void {
 
   register("renodeWorkbench.startSimulation", async () => {
     try {
-      const syncConfig = getArtifactSyncConfig();
-      const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
-      const syncResult = await syncService.syncArtifacts();
-      output.appendLine(
-        `[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`
-      );
-      await renodeController.start();
-      output.appendLine("[ok] renodeController.start -> gdb ready");
+      if (mode === "remote") {
+        const syncConfig = getArtifactSyncConfig();
+        const syncService = new ArtifactSyncService(remoteConfig, syncConfig);
+        const syncResult = await syncService.syncArtifacts();
+        output.appendLine(
+          `[ok] syncArtifacts -> elf=${syncResult.elfRemotePath}, resc=${syncResult.rescRemotePath}`
+        );
+        await renodeController.start();
+        output.appendLine("[ok] renodeController.start -> gdb ready");
+      } else {
+        await localRuntime.start();
+        output.appendLine("[ok] localRuntime.start -> gdb ready");
+      }
       orchestrator.startSimulation();
       output.appendLine(`[ok] startSimulation -> ${stateStore.getState()}`);
     } catch (error) {
@@ -61,7 +79,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   register("renodeWorkbench.attachGdb", async () => {
     try {
-      const debugConfig = getDebugAttachConfig(renodeRunConfig.gdbHost, renodeRunConfig.gdbPort);
+      const debugConfig = getDebugAttachConfig(
+        mode === "remote" ? renodeRunConfig.gdbHost : localRunConfig.gdbHost,
+        mode === "remote" ? renodeRunConfig.gdbPort : localRunConfig.gdbPort
+      );
       await debugIntegration.attach(debugConfig);
       orchestrator.attachGdb();
       output.appendLine(`[ok] attachGdb -> ${stateStore.getState()} (${debugConfig.serverAddress})`);
@@ -73,8 +94,13 @@ export function activate(context: vscode.ExtensionContext): void {
 
   register("renodeWorkbench.stopSimulation", async () => {
     try {
-      await renodeController.stop();
-      output.appendLine("[ok] renodeController.stop");
+      if (mode === "remote") {
+        await renodeController.stop();
+        output.appendLine("[ok] renodeController.stop");
+      } else {
+        localRuntime.stop();
+        output.appendLine("[ok] localRuntime.stop");
+      }
       orchestrator.stopSimulation();
       output.appendLine(`[ok] stopSimulation -> ${stateStore.getState()}`);
     } catch (error) {
@@ -86,7 +112,9 @@ export function activate(context: vscode.ExtensionContext): void {
   register("renodeWorkbench.showSessionDiagnostics", () => {
     output.show(true);
     output.appendLine(
-      `remote=${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port}, timeoutMs=${remoteConfig.connectTimeoutMs}`
+      mode === "remote"
+        ? `mode=remote remote=${remoteConfig.user}@${remoteConfig.host}:${remoteConfig.port}, timeoutMs=${remoteConfig.connectTimeoutMs}`
+        : `mode=local renode=${localRunConfig.renodeBinary} resc=${localRunConfig.rescPath}`
     );
     output.appendLine(orchestrator.diagnostics());
   });

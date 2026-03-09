@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { ArtifactSyncConfig } from "./artifact-sync-service";
 import { toServerAddress } from "./debug-config-utils";
+import { LocalRenodeConfig } from "./local-renode-runtime";
 import { RenodeRunConfig } from "./renode-controller";
 import { RemoteConfig } from "./remote-executor";
 import type { DebugAttachConfig } from "./debug-integration";
@@ -15,6 +16,12 @@ export function getRemoteConfig(): RemoteConfig {
     port: config.get<number>("remote.port", 22),
     connectTimeoutMs: config.get<number>("remote.connectTimeoutMs", 5000)
   };
+}
+
+export function getMode(): "remote" | "local" {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const value = config.get<string>("mode", "remote");
+  return value === "local" ? "local" : "remote";
 }
 
 export function getArtifactSyncConfig(): ArtifactSyncConfig {
@@ -49,6 +56,23 @@ export function getRenodeRunConfig(remoteHost: string): RenodeRunConfig {
     gdbPort: config.get<number>("renode.gdbPort", 3333),
     readyTimeoutMs: config.get<number>("renode.readyTimeoutMs", 15000),
     readyPollIntervalMs: config.get<number>("renode.readyPollIntervalMs", 500)
+  };
+}
+
+export function getLocalRenodeConfig(): LocalRenodeConfig {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    throw new Error("No workspace folder is open.");
+  }
+  return {
+    renodeBinary: resolveWorkspaceToken(config.get<string>("local.renodeBinary", "renode"), workspace),
+    rescPath: resolveWorkspaceToken(config.get<string>("local.rescPath", "${workspaceFolder}/renode/platform.resc"), workspace),
+    cwd: workspace,
+    gdbHost: config.get<string>("local.gdbHost", "127.0.0.1"),
+    gdbPort: config.get<number>("local.gdbPort", 3333),
+    readyTimeoutMs: config.get<number>("local.readyTimeoutMs", 15000),
+    readyPollIntervalMs: config.get<number>("local.readyPollIntervalMs", 500)
   };
 }
 

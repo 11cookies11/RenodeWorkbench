@@ -89,6 +89,36 @@
           "default": "${workspaceFolder}/renode/platform.resc",
           "description": "Local RESC path to upload before simulation."
         },
+        "renodeWorkbench.local.renodeBinary": {
+          "type": "string",
+          "default": "renode",
+          "description": "Local Renode executable path."
+        },
+        "renodeWorkbench.local.rescPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/renode/platform.resc",
+          "description": "Local RESC path for local mode."
+        },
+        "renodeWorkbench.local.gdbHost": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "description": "Local GDB host for readiness checks."
+        },
+        "renodeWorkbench.local.gdbPort": {
+          "type": "number",
+          "default": 3333,
+          "description": "Local GDB port for local mode."
+        },
+        "renodeWorkbench.local.readyTimeoutMs": {
+          "type": "number",
+          "default": 15000,
+          "description": "Maximum wait time for local GDB readiness."
+        },
+        "renodeWorkbench.local.readyPollIntervalMs": {
+          "type": "number",
+          "default": 500,
+          "description": "Polling interval for local GDB readiness checks."
+        },
         "renodeWorkbench.renode.binary": {
           "type": "string",
           "default": "/home/orangepi/object/renode_portable/renode",
