@@ -308,6 +308,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!session) {
         throw new Error("No active session selected.");
       }
+      output.show(true);
       await buildArtifacts(session, output);
       void vscode.window.showInformationMessage("Firmware build completed.");
     } catch (error) {
@@ -334,6 +335,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!session) {
         throw new Error("No active session selected.");
       }
+      output.show(true);
       await buildArtifacts(session, output);
       await syncArtifactsOnly(session, sessionStore, output);
       void vscode.window.showInformationMessage("Build and artifact upload completed.");
@@ -428,12 +430,13 @@ async function buildArtifacts(session: RenodeSession, output: vscode.OutputChann
   }
   const localWorkspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   output.appendLine(`[run][${session.name}] buildCommand ${buildCommand}`);
-  const buildResult = await runLocalCommand(buildCommand, localWorkspace);
-  if (buildResult.stdout.trim()) {
-    output.appendLine(buildResult.stdout.trimEnd());
-  }
-  if (buildResult.stderr.trim()) {
-    output.appendLine(buildResult.stderr.trimEnd());
+  const buildResult = await runLocalCommand(buildCommand, {
+    cwd: localWorkspace,
+    onStdout: (chunk) => output.append(chunk),
+    onStderr: (chunk) => output.append(chunk)
+  });
+  if (!buildResult.stdout.endsWith("\n") && !buildResult.stderr.endsWith("\n")) {
+    output.appendLine("");
   }
   if (buildResult.code !== 0) {
     throw new Error(`Local build failed (${buildResult.code}).`);

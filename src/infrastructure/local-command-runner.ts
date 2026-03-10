@@ -6,10 +6,16 @@ export type LocalCommandResult = {
   readonly stderr: string;
 };
 
-export async function runLocalCommand(command: string, cwd?: string): Promise<LocalCommandResult> {
+export type LocalCommandOptions = {
+  readonly cwd?: string;
+  readonly onStdout?: (chunk: string) => void;
+  readonly onStderr?: (chunk: string) => void;
+};
+
+export async function runLocalCommand(command: string, options?: LocalCommandOptions): Promise<LocalCommandResult> {
   return new Promise<LocalCommandResult>((resolve, reject) => {
     const child = spawn(command, {
-      cwd,
+      cwd: options?.cwd,
       shell: true,
       windowsHide: true
     });
@@ -18,10 +24,14 @@ export async function runLocalCommand(command: string, cwd?: string): Promise<Lo
     let stderr = "";
 
     child.stdout.on("data", (data) => {
-      stdout += data.toString();
+      const chunk = data.toString();
+      stdout += chunk;
+      options?.onStdout?.(chunk);
     });
     child.stderr.on("data", (data) => {
-      stderr += data.toString();
+      const chunk = data.toString();
+      stderr += chunk;
+      options?.onStderr?.(chunk);
     });
     child.on("error", (error) => {
       reject(error);
