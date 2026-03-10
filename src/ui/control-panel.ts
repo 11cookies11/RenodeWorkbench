@@ -132,24 +132,25 @@ export class ControlPanel implements vscode.WebviewViewProvider {
   <title>Renode Session Manager</title>
   <style>
     :root {
-      --bg: #ffffff;
-      --panel: #ffffff;
-      --line: #111111;
-      --line-soft: #d0d0d0;
-      --text: #111111;
-      --muted: #5a5a5a;
-      --focus: #111111;
-      --button-bg: #ffffff;
-      --button-fg: #111111;
-      --button-hover: #f3f3f3;
-      --input-bg: #ffffff;
-      --input-fg: #111111;
-      --input-border: #111111;
-      --accent-local: #0f5cc0;
-      --accent-remote: #0a7a52;
-      --accent-running: #0a7a52;
-      --accent-warn: #b26a00;
-      --accent-error: #b42318;
+      --bg: #f6f5f3;
+      --panel: #fbfaf8;
+      --panel-strong: #ffffff;
+      --line: #ddd8d2;
+      --line-soft: #ebe7e2;
+      --text: #2e2b27;
+      --muted: #8a837b;
+      --focus: #7c746b;
+      --button-bg: #f1ede8;
+      --button-fg: #2e2b27;
+      --button-hover: #e9e3dc;
+      --input-bg: #fffdfb;
+      --input-fg: #2e2b27;
+      --input-border: #d8d1ca;
+      --accent-local: #3468c7;
+      --accent-remote: #15805f;
+      --accent-running: #15805f;
+      --accent-warn: #b7791f;
+      --accent-error: #be4334;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
@@ -162,7 +163,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     button {
       border: 1px solid var(--line);
-      border-radius: 0;
+      border-radius: 14px;
       background: var(--button-bg);
       color: var(--button-fg);
       font-size: 12px;
@@ -185,29 +186,55 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .content {
       display: grid;
-      gap: 0;
+      gap: 12px;
       align-content: start;
+      padding: 12px;
     }
     .page-header {
-      padding: 14px 16px 10px;
-      border-bottom: 1px solid var(--line);
-      display: grid;
-      gap: 2px;
+      padding: 10px 4px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
+    .page-title-block { display: grid; gap: 2px; }
     .page-title {
       margin: 0;
       color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
+      font-size: 14px;
+      font-weight: 500;
       letter-spacing: 0.03em;
-      text-transform: uppercase;
+      text-transform: none;
     }
     .page-subtitle {
       margin: 0;
       color: var(--muted);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      text-transform: none;
+    }
+    .header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-button {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      font-size: 16px;
+    }
+    .icon-button:hover {
+      background: var(--panel);
+      color: var(--text);
+      border-color: var(--line-soft);
     }
     .empty-content {
       width: min(420px, 100%);
@@ -219,10 +246,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     .empty-title {
       margin: 0;
       color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
     }
     .empty-add {
       min-width: 180px;
@@ -235,16 +261,15 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 14px 16px 10px;
-      border-bottom: 1px solid var(--line);
+      padding: 10px 4px 4px;
     }
     .back-btn {
       width: 28px;
       height: 28px;
-      border-radius: 0;
-      border: 1px solid var(--line);
-      background: var(--panel);
-      color: var(--text);
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
       padding: 0;
       font-size: 16px;
       line-height: 26px;
@@ -253,10 +278,13 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       justify-content: center;
     }
     .back-btn:hover {
-      background: var(--button-hover);
+      background: var(--panel);
+      border-color: var(--line-soft);
+      color: var(--text);
     }
     .group {
-      border-bottom: 1px solid var(--line);
+      border: 1px solid var(--line-soft);
+      border-radius: 18px;
       background: var(--panel);
       overflow: hidden;
     }
@@ -265,9 +293,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       border: 0;
       border-bottom: 1px solid var(--line-soft);
       border-radius: 0;
-      background: #ffffff;
+      background: transparent;
       color: var(--text);
-      padding: 12px 16px;
+      padding: 14px 16px;
       display: grid;
       gap: 4px;
       text-align: left;
@@ -279,7 +307,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       cursor: pointer;
     }
     .setting-row.clickable:hover {
-      background: #f6f6f6;
+      background: rgba(255, 255, 255, 0.65);
     }
     .setting-row.active {
       background: #ffffff;
@@ -319,12 +347,12 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       gap: 4px;
       min-height: 18px;
       padding: 0 6px;
-      border: 1px solid var(--line);
-      border-radius: 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
       font-size: 10px;
       line-height: 16px;
       white-space: nowrap;
-      background: #ffffff;
+      background: rgba(255, 255, 255, 0.7);
     }
     .badge.type-local {
       color: var(--accent-local);
@@ -395,14 +423,13 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .inline-panel {
       padding: 0;
-      background: #ffffff;
+      background: rgba(255, 255, 255, 0.4);
       display: grid;
       gap: 0;
-      border-bottom: 1px solid var(--line-soft);
     }
     .inline-section-label {
       margin: 0;
-      padding: 8px 16px 2px;
+      padding: 10px 16px 4px;
       color: var(--muted);
       font-size: 9px;
       font-weight: 700;
@@ -418,10 +445,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .inline-panel .setting-row {
       padding: 8px 16px;
-      background: #ffffff;
+      background: transparent;
     }
     .inline-panel .setting-row.clickable:hover {
-      background: #f6f6f6;
+      background: rgba(255, 255, 255, 0.7);
     }
     .inline-panel .setting-row .k {
       font-size: 11px;
@@ -455,15 +482,15 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     .add-row {
       width: 100%;
       border: 0;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
-      background: #ffffff;
+      border-top: 1px solid var(--line-soft);
+      background: transparent;
       color: var(--text);
       padding: 14px 16px;
       text-align: left;
+      border-radius: 0 0 18px 18px;
     }
     .add-row:hover {
-      background: #f6f6f6;
+      background: rgba(255, 255, 255, 0.65);
     }
     .add-mark {
       display: inline-flex;
@@ -472,6 +499,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       width: 18px;
       height: 18px;
       border: 1px solid var(--line);
+      border-radius: 999px;
       margin-right: 10px;
       font-size: 12px;
       line-height: 1;
@@ -489,7 +517,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     input, select {
       border: 1px solid var(--input-border);
-      border-radius: 0;
+      border-radius: 12px;
       background: var(--input-bg);
       color: var(--input-fg);
       height: 30px;
@@ -640,9 +668,13 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       back.textContent = "‹";
       const title = document.createElement("h3");
       title.className = "page-title";
-      title.textContent = editing ? "RENODE: EDIT SESSION" : "RENODE: SESSION CONFIG";
+      title.textContent = editing ? "Renode" : "Renode";
+      const subtitle = document.createElement("p");
+      subtitle.className = "page-subtitle";
+      subtitle.textContent = editing ? "Edit session" : "Session config";
       nav.appendChild(back);
       nav.appendChild(title);
+      nav.appendChild(subtitle);
       wrap.appendChild(nav);
 
       const form = document.createElement("div");
@@ -811,9 +843,22 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       content.className = "content";
       const header = document.createElement("div");
       header.className = "page-header";
-      header.innerHTML =
-        '<h1 class="page-title">RENODE: WORKBENCH</h1>' +
+      const titleBlock = document.createElement("div");
+      titleBlock.className = "page-title-block";
+      titleBlock.innerHTML =
+        '<h1 class="page-title">Renode</h1>' +
         '<p class="page-subtitle">Sessions</p>';
+      const actions = document.createElement("div");
+      actions.className = "header-actions";
+      const addButton = document.createElement("button");
+      addButton.className = "icon-button";
+      addButton.title = "Add Session";
+      addButton.setAttribute("aria-label", "Add Session");
+      addButton.textContent = "+";
+      addButton.addEventListener("click", openCreate);
+      actions.appendChild(addButton);
+      header.appendChild(titleBlock);
+      header.appendChild(actions);
       content.appendChild(header);
       const list = document.createElement("div");
       list.className = "";
