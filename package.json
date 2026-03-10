@@ -268,7 +268,7 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "test": "node --test out/test/**/*.test.js",
+    "test": "node ./scripts/run-tests.mjs",
     "pretest": "npm run compile",
     "release:check": "npm test && npm run package:vsix",
     "package:vsix": "vsce package",
