@@ -490,36 +490,6 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     .inline-action .destructive {
       font-weight: 600;
     }
-    .add-row {
-      width: 100%;
-      border: 0;
-      border-top: 1px solid var(--line-soft);
-      background: transparent;
-      color: var(--text);
-      padding: 14px 16px;
-      text-align: left;
-      border-radius: 0 0 18px 18px;
-    }
-    .add-row:hover {
-      background: rgba(255, 255, 255, 0.65);
-    }
-    .add-mark {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 18px;
-      height: 18px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      margin-right: 10px;
-      font-size: 12px;
-      line-height: 1;
-    }
-    .add-label {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
     .row-input {
       display: grid;
       grid-template-columns: minmax(88px, 0.35fr) minmax(0, 0.65fr);
@@ -990,12 +960,6 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           list.appendChild(expanded);
         }
       });
-      const addRow = document.createElement("button");
-      addRow.className = "add-row";
-      addRow.innerHTML =
-        '<span class="add-mark">+</span><span class="add-label">Add Session</span>';
-      addRow.addEventListener("click", openCreate);
-      list.appendChild(addRow);
       content.appendChild(list);
 
       body.appendChild(content);

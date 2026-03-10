@@ -16,6 +16,7 @@ import { LocalRenodeRuntime, type LocalRenodeConfig } from "./infrastructure/loc
 import { RenodeController, type RenodeRunConfig } from "./infrastructure/renode-controller";
 import { RemoteExecutor, type RemoteConfig } from "./infrastructure/remote-executor";
 import { SshTunnelManager } from "./infrastructure/ssh-tunnel";
+import { bootstrapWorkspaceTemplates } from "./infrastructure/workspace-template-bootstrap";
 import { ControlPanel, type SessionActionName } from "./ui/control-panel";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -46,6 +47,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (secret) {
           await sessionStore.setSessionSecret(created.id, secret.password, secret.passphrase);
         }
+        await bootstrapTemplatesForWorkspace(created.name);
       },
       onUpdateSession: async (sessionId, draft, secret) => {
         const updated = sessionStore.update(sessionId, draft);
@@ -146,6 +148,34 @@ export function activate(context: vscode.ExtensionContext): void {
   const logLine = (line: string) => {
     output.appendLine(line);
     diagnostics.recordLog(line);
+  };
+
+  const bootstrapTemplatesForWorkspace = async (sessionName: string) => {
+    if (!workspaceRoot) {
+      return;
+    }
+
+    try {
+      const result = await bootstrapWorkspaceTemplates(workspaceRoot);
+      for (const file of result.createdFiles) {
+        logLine(`[ok][${sessionName}] created template ${file}`);
+      }
+      if (result.updatedSettings) {
+        logLine(`[ok][${sessionName}] initialized workspace setting renodeWorkbench.build.command`);
+      }
+      if (result.skippedSettingsUpdate) {
+        logLine(
+          `[warn][${sessionName}] skipped .vscode/settings.json update because it is not valid JSON; add renodeWorkbench.build.command manually if needed`
+        );
+      }
+      if (result.createdFiles.length > 0 || result.updatedSettings) {
+        void vscode.window.showInformationMessage("Renode workspace templates initialized.");
+      }
+    } catch (error) {
+      const message = formatError(error);
+      logLine(`[warn][${sessionName}] template bootstrap failed: ${message}`);
+      void vscode.window.showWarningMessage(`Template bootstrap failed: ${message}`);
+    }
   };
 
   const showActionError = (action: string, error: unknown) => {
@@ -322,6 +352,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!session) {
         throw new Error("No active session selected.");
       }
+      output.show(true);
       await syncArtifactsOnly(session, sessionStore, output);
       void vscode.window.showInformationMessage("Artifacts uploaded.");
     } catch (error) {
@@ -400,7 +431,9 @@ async function startSession(
 
     let remoteRescPath = resolveRemoteRescPath(session);
     if (session.firmwarePath && session.scriptPath) {
-      const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session));
+      const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session), {
+        onProgress: (message) => output.appendLine(`[run][${session.name}] ${message}`)
+      });
       const syncResult = await syncService.syncArtifacts();
       output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
       remoteRescPath = syncResult.rescRemotePath;
@@ -455,7 +488,9 @@ async function syncArtifactsOnly(
     throw new Error("Artifact sync requires firmwarePath and scriptPath.");
   }
   const remote = await createRemoteConnection(session, sessionStore);
-  const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session));
+  const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session), {
+    onProgress: (message) => output.appendLine(`[run][${session.name}] ${message}`)
+  });
   const syncResult = await syncService.syncArtifacts();
   output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
 }
@@ -716,6 +751,9 @@ function formatErrorWithHint(error: unknown): string {
   }
   if (base.includes("Sync Artifacts is only available")) {
     return `${base} Hint: select a remote session first.`;
+  }
+  if (base.includes("scp failed")) {
+    return `${base} Hint: remote sync uses non-interactive scp; use password/private key auth or start ssh-agent with a loaded key.`;
   }
   return base;
 }

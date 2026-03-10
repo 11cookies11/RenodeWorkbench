@@ -15,10 +15,15 @@ export type SyncResult = {
   readonly rescRemotePath: string;
 };
 
+export type ArtifactSyncLogger = {
+  readonly onProgress?: (message: string) => void;
+};
+
 export class ArtifactSyncService {
   public constructor(
     private readonly remoteConfig: RemoteConfig,
-    private readonly syncConfig: ArtifactSyncConfig
+    private readonly syncConfig: ArtifactSyncConfig,
+    private readonly logger?: ArtifactSyncLogger
   ) {}
 
   public async syncArtifacts(): Promise<SyncResult> {
@@ -28,7 +33,9 @@ export class ArtifactSyncService {
     const elfRemotePath = `${this.syncConfig.remoteWorkspaceDir}/${basename(this.syncConfig.localElfPath)}`;
     const rescRemotePath = `${this.syncConfig.remoteWorkspaceDir}/${basename(this.syncConfig.localRescPath)}`;
 
+    this.logger?.onProgress?.(`upload ${this.syncConfig.localElfPath} -> ${elfRemotePath}`);
     await this.copyWithScp(this.syncConfig.localElfPath, elfRemotePath);
+    this.logger?.onProgress?.(`upload ${this.syncConfig.localRescPath} -> ${rescRemotePath}`);
     await this.copyWithScp(this.syncConfig.localRescPath, rescRemotePath);
 
     return { elfRemotePath, rescRemotePath };
@@ -83,6 +90,10 @@ export function buildScpArgs(config: RemoteConfig, localPath: string, remotePath
   const args = [
     "-P",
     String(config.port),
+    "-o",
+    `ConnectTimeout=${Math.max(1, Math.floor(config.connectTimeoutMs / 1000))}`,
+    "-o",
+    "BatchMode=yes",
     "-o",
     "StrictHostKeyChecking=accept-new",
     localPath,
