@@ -287,6 +287,16 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       border-radius: 18px;
       background: var(--panel);
       overflow: hidden;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+    }
+    .session-list {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.9) inset,
+        0 8px 24px rgba(60, 44, 20, 0.04);
+      overflow: hidden;
     }
     .setting-row {
       width: 100%;
@@ -314,7 +324,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       color: var(--text);
     }
     .setting-row.active.expanded {
-      border-bottom-color: var(--line);
+      border-bottom-color: var(--line-soft);
     }
     .setting-row.centered-action {
       min-height: 64px;
@@ -426,6 +436,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       background: rgba(255, 255, 255, 0.4);
       display: grid;
       gap: 0;
+      border-top: 1px solid var(--line-soft);
     }
     .inline-section-label {
       margin: 0;
@@ -861,7 +872,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       header.appendChild(actions);
       content.appendChild(header);
       const list = document.createElement("div");
-      list.className = "";
+      list.className = "session-list";
 
       state.sessions.forEach((session) => {
         const row = document.createElement("button");
