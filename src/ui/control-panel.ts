@@ -455,6 +455,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         renodePath: session?.renodePath || "renode",
         workspace: session?.workspace || "",
         scriptPath: session?.scriptPath || "",
+        remoteRescPath: session?.remoteRescPath || "",
         firmwarePath: session?.firmwarePath || "",
         replPath: session?.replPath || "",
         gdbPort: String(session?.gdbPort ?? 3333),
@@ -580,7 +581,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       );
       form.appendChild(buildInput("f-renodePath", "Renode Path", draft.renodePath));
       form.appendChild(buildInput("f-workspace", "Workspace", draft.workspace));
-      form.appendChild(buildInput("f-scriptPath", "Script Path", draft.scriptPath));
+      form.appendChild(buildInput("f-scriptPath", "Local RESC Path", draft.scriptPath));
+      if (draft.type === "remote") {
+        form.appendChild(buildInput("f-remoteRescPath", "Remote RESC Path", draft.remoteRescPath));
+      }
       form.appendChild(buildInput("f-firmwarePath", "Firmware/ELF Path", draft.firmwarePath));
       form.appendChild(buildInput("f-replPath", "REPL Path", draft.replPath));
       form.appendChild(buildInput("f-gdbPort", "GDB Port", draft.gdbPort));
@@ -628,6 +632,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           renodePath: read("f-renodePath"),
           workspace: read("f-workspace"),
           scriptPath: read("f-scriptPath"),
+          remoteRescPath: read("f-remoteRescPath"),
           firmwarePath: read("f-firmwarePath"),
           replPath: read("f-replPath"),
           gdbPort: read("f-gdbPort"),
@@ -684,6 +689,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           renodePath: draft.renodePath || "",
           workspace: draft.workspace || "",
           scriptPath: draft.scriptPath || undefined,
+          remoteRescPath: draft.type === "remote" ? draft.remoteRescPath || undefined : undefined,
           firmwarePath: draft.firmwarePath || undefined,
           replPath: draft.replPath || undefined,
           gdbPort,
@@ -767,6 +773,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
             ["Type", session.type],
             ["Status", session.status],
             ["Workspace", session.workspace],
+            ["Local RESC", session.scriptPath || "-"],
+            ["Remote RESC", session.remoteRescPath || "-"],
+            ["Local ELF", session.firmwarePath || "-"],
             ["Renode", session.renodePath],
             ["GDB Port", String(session.gdbPort)]
           ].forEach(([k, v]) => {
@@ -869,6 +878,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         renodePath: draft.renodePath || "renode",
         workspace: draft.workspace || "\${workspaceFolder}",
         scriptPath: draft.scriptPath || "\${workspaceFolder}/renode/platform.resc",
+        remoteRescPath: isRemote ? (draft.remoteRescPath || ((draft.workspace || "/home/orangepi/object/renode_portable") + "/platform.resc")) : "",
         firmwarePath: draft.firmwarePath || "\${workspaceFolder}/build/firmware.elf",
         gdbPort: draft.gdbPort || "3333",
         host: isRemote ? (draft.host || "192.168.31.135") : "",

@@ -1,0 +1,18 @@
+using sysbus
+
+mach create "stm32f103-uart-demo"
+machine LoadPlatformDescription @platforms/cpus/stm32f103.repl
+
+sysbus LoadELF @/home/orangepi/object/renode_portable/firmware.elf
+
+emulation CreateServerSocketTerminal 4322 "uart2_tcp" false
+connector Connect sysbus.usart2 uart2_tcp
+
+machine StartGdbServer 3333 true
+start
+
+macro reset_demo
+"""
+    sysbus LoadELF @/home/orangepi/object/renode_portable/firmware.elf
+    cpu Reset
+"""

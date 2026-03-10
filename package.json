@@ -26,6 +26,9 @@
     "onCommand:renodeWorkbench.startSimulation",
     "onCommand:renodeWorkbench.startAndAttachGdb",
     "onCommand:renodeWorkbench.attachGdb",
+    "onCommand:renodeWorkbench.buildFirmware",
+    "onCommand:renodeWorkbench.syncArtifacts",
+    "onCommand:renodeWorkbench.buildAndSyncArtifacts",
     "onCommand:renodeWorkbench.restartFirmware",
     "onCommand:renodeWorkbench.stopSimulation",
     "onCommand:renodeWorkbench.showSessionDiagnostics",
@@ -55,6 +58,18 @@
       {
         "command": "renodeWorkbench.attachGdb",
         "title": "Renode: Attach GDB"
+      },
+      {
+        "command": "renodeWorkbench.buildFirmware",
+        "title": "Renode: Build Firmware"
+      },
+      {
+        "command": "renodeWorkbench.syncArtifacts",
+        "title": "Renode: Sync Artifacts"
+      },
+      {
+        "command": "renodeWorkbench.buildAndSyncArtifacts",
+        "title": "Renode: Build And Sync Artifacts"
       },
       {
         "command": "renodeWorkbench.restartFirmware",
@@ -145,6 +160,11 @@
           "type": "string",
           "default": "/home/orangepi/object/renode_portable",
           "description": "Remote workspace directory containing Renode artifacts."
+        },
+        "renodeWorkbench.build.command": {
+          "type": "string",
+          "default": "",
+          "description": "Optional local build command run before sync/start, for example powershell -ExecutionPolicy Bypass -File .\\\\firmware\\\\build.ps1."
         },
         "renodeWorkbench.sync.localElfPath": {
           "type": "string",

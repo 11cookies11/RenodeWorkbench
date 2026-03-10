@@ -11,6 +11,7 @@ import { ArtifactSyncService, type ArtifactSyncConfig } from "./infrastructure/a
 import { DebugIntegration } from "./infrastructure/debug-integration";
 import { toServerAddress } from "./infrastructure/debug-config-utils";
 import { LocalExecutor } from "./infrastructure/local-executor";
+import { runLocalCommand } from "./infrastructure/local-command-runner";
 import { LocalRenodeRuntime, type LocalRenodeConfig } from "./infrastructure/local-renode-runtime";
 import { RenodeController, type RenodeRunConfig } from "./infrastructure/renode-controller";
 import { RemoteExecutor, type RemoteConfig } from "./infrastructure/remote-executor";
@@ -20,6 +21,11 @@ import { ControlPanel, type SessionActionName } from "./ui/control-panel";
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Renode Workbench");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  const buildStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
+  const syncStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 98);
+  const startStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 97);
+  const debugStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 96);
+  const stopStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
   const diagnostics = new DiagnosticsService();
   const debugIntegration = new DebugIntegration();
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -69,6 +75,28 @@ export function activate(context: vscode.ExtensionContext): void {
     const status = active?.status ?? "idle";
     statusBar.text = active ? `Renode: ${active.name} (${status})` : "Renode: no session";
     statusBar.show();
+    buildStatusBar.text = "$(tools) Renode Build";
+    buildStatusBar.command = "renodeWorkbench.buildFirmware";
+    buildStatusBar.tooltip = "Build local firmware artifacts";
+    syncStatusBar.text = "$(cloud-upload) Renode Sync";
+    syncStatusBar.command = "renodeWorkbench.buildAndSyncArtifacts";
+    syncStatusBar.tooltip = "Build locally and upload artifacts to the remote workspace";
+    startStatusBar.text = "$(play) Renode Start";
+    startStatusBar.command = "renodeWorkbench.startSimulation";
+    startStatusBar.tooltip = "Start Renode";
+    debugStatusBar.text = "$(debug-alt-small) Renode Debug";
+    debugStatusBar.command = "renodeWorkbench.startAndAttachGdb";
+    debugStatusBar.tooltip = "Start Renode and attach GDB";
+    stopStatusBar.text = "$(primitive-square) Renode Stop";
+    stopStatusBar.command = "renodeWorkbench.stopSimulation";
+    stopStatusBar.tooltip = "Stop Renode";
+    const hasActive = Boolean(active);
+    const isRemote = active?.type === "remote";
+    toggleStatusBar(buildStatusBar, hasActive);
+    toggleStatusBar(syncStatusBar, hasActive && isRemote);
+    toggleStatusBar(startStatusBar, hasActive);
+    toggleStatusBar(debugStatusBar, hasActive);
+    toggleStatusBar(stopStatusBar, hasActive);
     panel.updateModel({
       sessions: sessionStore.list(),
       activeSessionId: sessionStore.getActiveId()
@@ -94,6 +122,11 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     output,
     statusBar,
+    buildStatusBar,
+    syncStatusBar,
+    startStatusBar,
+    debugStatusBar,
+    stopStatusBar,
     sessionStore.onDidChange(() => void refreshUi()),
     new vscode.Disposable(() => {
       void tunnelManager.closeAll();
@@ -268,6 +301,46 @@ export function activate(context: vscode.ExtensionContext): void {
       showActionError("sessions.exportToFile", error);
     }
   });
+
+  register("renodeWorkbench.buildFirmware", async () => {
+    const session = sessionStore.getActive();
+    try {
+      if (!session) {
+        throw new Error("No active session selected.");
+      }
+      await buildArtifacts(session, output);
+      void vscode.window.showInformationMessage("Firmware build completed.");
+    } catch (error) {
+      showActionError("buildFirmware", error);
+    }
+  });
+
+  register("renodeWorkbench.syncArtifacts", async () => {
+    const session = sessionStore.getActive();
+    try {
+      if (!session) {
+        throw new Error("No active session selected.");
+      }
+      await syncArtifactsOnly(session, sessionStore, output);
+      void vscode.window.showInformationMessage("Artifacts uploaded.");
+    } catch (error) {
+      showActionError("syncArtifacts", error);
+    }
+  });
+
+  register("renodeWorkbench.buildAndSyncArtifacts", async () => {
+    const session = sessionStore.getActive();
+    try {
+      if (!session) {
+        throw new Error("No active session selected.");
+      }
+      await buildArtifacts(session, output);
+      await syncArtifactsOnly(session, sessionStore, output);
+      void vscode.window.showInformationMessage("Build and artifact upload completed.");
+    } catch (error) {
+      showActionError("buildAndSyncArtifacts", error);
+    }
+  });
 }
 
 export function deactivate(): void {}
@@ -283,6 +356,13 @@ async function checkSession(
     const renodeCheck = await remoteExecutor.runCommand(`[ -x "${session.renodePath}" ]`);
     if (renodeCheck.code !== 0) {
       throw new Error(`Remote Renode binary is not executable: ${session.renodePath}`);
+    }
+    await buildArtifacts(session, output);
+    if (session.firmwarePath) {
+      await access(resolveWorkspaceToken(session.firmwarePath));
+    }
+    if (session.scriptPath) {
+      await access(resolveWorkspaceToken(session.scriptPath));
     }
     output.appendLine(`[ok][${session.name}] remote check passed`);
     return;
@@ -314,14 +394,17 @@ async function startSession(
   if (session.type === "remote") {
     const remote = await createRemoteConnection(session, sessionStore);
     const remoteExecutor = remote.executor;
+    await buildArtifacts(session, output);
 
+    let remoteRescPath = resolveRemoteRescPath(session);
     if (session.firmwarePath && session.scriptPath) {
       const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session));
       const syncResult = await syncService.syncArtifacts();
       output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
+      remoteRescPath = syncResult.rescRemotePath;
     }
 
-    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session));
+    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session, remoteRescPath));
     await controller.start();
     output.appendLine(`[ok][${session.name}] remote renode started`);
   } else {
@@ -338,6 +421,42 @@ async function startSession(
   sessionStore.setStatus(session.id, "running", "Renode running");
 }
 
+async function buildArtifacts(session: RenodeSession, output: vscode.OutputChannel): Promise<void> {
+  const buildCommand = getBuildCommand(session);
+  if (!buildCommand) {
+    return;
+  }
+  const localWorkspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  output.appendLine(`[run][${session.name}] buildCommand ${buildCommand}`);
+  const buildResult = await runLocalCommand(buildCommand, localWorkspace);
+  if (buildResult.stdout.trim()) {
+    output.appendLine(buildResult.stdout.trimEnd());
+  }
+  if (buildResult.stderr.trim()) {
+    output.appendLine(buildResult.stderr.trimEnd());
+  }
+  if (buildResult.code !== 0) {
+    throw new Error(`Local build failed (${buildResult.code}).`);
+  }
+}
+
+async function syncArtifactsOnly(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  output: vscode.OutputChannel
+): Promise<void> {
+  if (session.type !== "remote") {
+    throw new Error("Sync Artifacts is only available for remote sessions.");
+  }
+  if (!session.firmwarePath || !session.scriptPath) {
+    throw new Error("Artifact sync requires firmwarePath and scriptPath.");
+  }
+  const remote = await createRemoteConnection(session, sessionStore);
+  const syncService = new ArtifactSyncService(remote.config, buildSyncConfig(session));
+  const syncResult = await syncService.syncArtifacts();
+  output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
+}
+
 async function stopSession(
   session: RenodeSession,
   sessionStore: RenodeSessionStore,
@@ -347,7 +466,7 @@ async function stopSession(
 ): Promise<void> {
   if (session.type === "remote") {
     const remoteExecutor = await createRemoteExecutor(session, sessionStore);
-    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session));
+    const controller = new RenodeController(remoteExecutor, buildRenodeRunConfig(session, resolveRemoteRescPath(session)));
     await controller.stop();
     output.appendLine(`[ok][${session.name}] remote renode stopped`);
     await tunnelManager.close(session.id);
@@ -522,9 +641,9 @@ function buildLocalConfig(session: RenodeSession): LocalRenodeConfig {
   };
 }
 
-function buildRenodeRunConfig(session: RenodeSession): RenodeRunConfig {
+function buildRenodeRunConfig(session: RenodeSession, remoteRescPath?: string): RenodeRunConfig {
   return {
-    remoteRescPath: session.scriptPath ?? `${session.workspace}/platform.resc`,
+    remoteRescPath: remoteRescPath ?? resolveRemoteRescPath(session),
     renodeBinary: session.renodePath,
     gdbHost: session.host ?? "127.0.0.1",
     gdbPort: session.gdbPort,
@@ -543,6 +662,21 @@ function buildSyncConfig(session: RenodeSession): ArtifactSyncConfig {
     localRescPath: resolveWorkspaceToken(session.scriptPath),
     remoteWorkspaceDir: session.workspace
   };
+}
+
+function resolveRemoteRescPath(session: RenodeSession): string {
+  if (session.remoteRescPath) {
+    return session.remoteRescPath;
+  }
+  if (session.type === "remote" && session.scriptPath) {
+    const normalized = session.scriptPath.replace(/\\/g, "/");
+    const slashIndex = normalized.lastIndexOf("/");
+    const fileName = slashIndex >= 0 ? normalized.slice(slashIndex + 1) : normalized;
+    if (fileName.length > 0 && !normalized.startsWith("/")) {
+      return `${session.workspace}/${fileName}`;
+    }
+  }
+  return `${session.workspace}/platform.resc`;
 }
 
 function resolveWorkspaceToken(value: string, workspacePath?: string): string {
@@ -577,7 +711,27 @@ function formatErrorWithHint(error: unknown): string {
   if (base.includes("not allowed when session status")) {
     return `${base} Hint: stop current run or wait for current step to finish.`;
   }
+  if (base.includes("Sync Artifacts is only available")) {
+    return `${base} Hint: select a remote session first.`;
+  }
   return base;
+}
+
+function getBuildCommand(session: RenodeSession): string | undefined {
+  const config = vscode.workspace.getConfiguration("renodeWorkbench");
+  const globalBuildCommand = config.get<string>("build.command", "").trim();
+  if (globalBuildCommand) {
+    return globalBuildCommand;
+  }
+  return session.buildCommand;
+}
+
+function toggleStatusBar(item: vscode.StatusBarItem, visible: boolean): void {
+  if (visible) {
+    item.show();
+    return;
+  }
+  item.hide();
 }
 
 function toSessionDraft(
@@ -591,7 +745,9 @@ function toSessionDraft(
     type: session.type,
     renodePath: session.renodePath,
     workspace: session.workspace,
+    buildCommand: session.buildCommand,
     scriptPath: session.scriptPath,
+    remoteRescPath: session.remoteRescPath,
     firmwarePath: session.firmwarePath,
     replPath: session.replPath,
     gdbPort: session.gdbPort,

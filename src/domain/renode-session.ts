@@ -27,7 +27,9 @@ export interface RenodeSession {
   readonly type: SessionType;
   readonly renodePath: string;
   readonly workspace: string;
+  readonly buildCommand?: string;
   readonly scriptPath?: string;
+  readonly remoteRescPath?: string;
   readonly firmwarePath?: string;
   readonly replPath?: string;
   readonly gdbPort: number;
@@ -48,7 +50,9 @@ export interface SessionDraft {
   readonly type: SessionType;
   readonly renodePath: string;
   readonly workspace: string;
+  readonly buildCommand?: string;
   readonly scriptPath?: string;
+  readonly remoteRescPath?: string;
   readonly firmwarePath?: string;
   readonly replPath?: string;
   readonly gdbPort: number;
@@ -67,7 +71,9 @@ export function createSessionFromDraft(draft: SessionDraft): RenodeSession {
     type: draft.type,
     renodePath: draft.renodePath.trim(),
     workspace: draft.workspace.trim(),
+    buildCommand: normalizeOptional(draft.buildCommand),
     scriptPath: normalizeOptional(draft.scriptPath),
+    remoteRescPath: normalizeOptional(draft.remoteRescPath),
     firmwarePath: normalizeOptional(draft.firmwarePath),
     replPath: normalizeOptional(draft.replPath),
     gdbPort: draft.gdbPort,
