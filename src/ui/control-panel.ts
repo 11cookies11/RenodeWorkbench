@@ -133,9 +133,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
   <style>
     :root {
       --bg: var(--vscode-sideBar-background);
-      --panel: var(--vscode-editorWidget-background);
-      --panel-2: color-mix(in srgb, var(--panel) 94%, var(--text) 6%);
-      --line: var(--vscode-panel-border);
+      --panel: var(--vscode-sideBar-background);
+      --panel-2: color-mix(in srgb, var(--panel) 96%, var(--text) 4%);
+      --line: color-mix(in srgb, var(--vscode-panel-border) 55%, transparent);
       --text: var(--vscode-foreground);
       --muted: var(--vscode-descriptionForeground);
       --focus: var(--vscode-focusBorder);
@@ -153,10 +153,6 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       color: var(--text);
       font-family: var(--vscode-font-family, "Segoe UI", sans-serif);
       font-size: var(--vscode-font-size, 13px);
-    }
-    .app {
-      height: 100%;
-      padding: 10px;
       overflow: auto;
     }
     button {
@@ -170,40 +166,99 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     button:hover { background: var(--button-hover); }
     .body {
-      min-height: 0;
+      min-height: 100%;
+      padding: 4px 0 8px;
       border: 0;
-      border-radius: 16px;
+      border-radius: 0;
       background: transparent;
       display: block;
     }
+    .body.empty-mode {
+      min-height: calc(100vh - 12px);
+      display: grid;
+      place-items: center;
+    }
     .content {
       display: grid;
-      gap: 12px;
+      gap: 4px;
       align-content: start;
     }
-    .section-label {
-      margin: 2px 4px 0;
+    .empty-content {
+      width: min(420px, 100%);
+      display: grid;
+      gap: 16px;
+      justify-items: center;
+      text-align: center;
+    }
+    .empty-title {
+      margin: 0;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    .group {
+    .empty-add {
+      min-width: 180px;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .section-label {
+      margin: 6px 10px 2px;
+      color: var(--muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 2px;
+    }
+    .back-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
       border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-      border-radius: 14px;
       background: var(--panel);
+      color: var(--text);
+      padding: 0;
+      font-size: 16px;
+      line-height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .back-btn:hover {
+      background: color-mix(in srgb, var(--panel) 90%, var(--text) 10%);
+    }
+    .group {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: transparent;
       overflow: hidden;
     }
     .setting-row {
       width: 100%;
       border: 0;
-      border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
       background: transparent;
       color: var(--text);
-      padding: 10px 12px;
+      padding: 8px 10px;
       display: grid;
-      gap: 6px;
+      gap: 4px;
       text-align: left;
+    }
+    .group > .setting-row:first-child {
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
+    }
+    .group > .setting-row:last-child {
+      border-bottom-left-radius: 6px;
+      border-bottom-right-radius: 6px;
     }
     .setting-row:last-child {
       border-bottom: 0;
@@ -212,10 +267,20 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       cursor: pointer;
     }
     .setting-row.clickable:hover {
-      background: color-mix(in srgb, var(--panel) 90%, var(--text) 10%);
+      background: var(--vscode-list-hoverBackground);
     }
     .setting-row.active {
-      background: color-mix(in srgb, var(--panel) 87%, var(--focus) 13%);
+      background: var(--vscode-list-activeSelectionBackground);
+      color: var(--vscode-list-activeSelectionForeground, var(--text));
+    }
+    .setting-row.active.expanded {
+      border-bottom-color: transparent;
+    }
+    .setting-row.centered-action {
+      min-height: 56px;
+      display: grid;
+      place-items: center;
+      text-align: center;
     }
     .row {
       display: flex;
@@ -225,11 +290,11 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .k {
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11px;
     }
     .v {
       color: var(--text);
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
     }
     .hint {
@@ -248,7 +313,46 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .chevron {
       color: var(--muted);
-      font-size: 14px;
+      font-size: 12px;
+    }
+    .inline-panel {
+      padding: 2px 0 0;
+      background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
+      display: grid;
+      gap: 2px;
+    }
+    .inline-section-label {
+      margin: 6px 10px 0;
+      color: var(--muted);
+      font-size: 10px;
+      opacity: 0.64;
+      text-transform: none;
+      letter-spacing: 0.02em;
+    }
+    .inline-group {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+    .inline-panel .setting-row {
+      padding: 7px 10px;
+      background: transparent;
+    }
+    .inline-panel .setting-row.clickable:hover {
+      background: var(--vscode-list-hoverBackground);
+    }
+    .inline-panel .setting-row .k {
+      font-size: 11px;
+      opacity: 0.86;
+    }
+    .inline-panel .setting-row .v {
+      font-weight: 500;
+    }
+    .inline-action .action-label,
+    .inline-action .destructive {
+      font-weight: 600;
     }
     .row-input {
       display: grid;
@@ -276,9 +380,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
   </style>
 </head>
 <body>
-  <main class="app">
-    <section class="body" id="body"></section>
-  </main>
+  <section class="body" id="body"></section>
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
@@ -287,6 +389,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     const state = {
       sessions: [],
       activeSessionId: undefined,
+      expandedSessionId: undefined,
       mode: "list",
       draft: null
     };
@@ -362,26 +465,23 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
     function renderEmpty() {
       body.innerHTML = "";
+      body.classList.add("empty-mode");
       const content = document.createElement("div");
-      content.className = "content";
+      content.className = "empty-content";
 
       const label = document.createElement("p");
-      label.className = "section-label";
+      label.className = "empty-title";
       label.textContent = "Sessions";
       content.appendChild(label);
 
-      const group = document.createElement("div");
-      group.className = "group";
-      const addRow = document.createElement("button");
-      addRow.className = "setting-row clickable";
-      addRow.innerHTML = '<div class="row"><span class="action-label">Add Session</span><span class="chevron">›</span></div>';
-      addRow.addEventListener("click", openCreate);
-      group.appendChild(addRow);
-      content.appendChild(group);
+      const addButton = document.createElement("button");
+      addButton.className = "empty-add";
+      addButton.textContent = "Add Session";
+      addButton.addEventListener("click", openCreate);
+      content.appendChild(addButton);
 
       const hint = document.createElement("p");
       hint.className = "hint";
-      hint.style.padding = "0 6px";
       hint.textContent = "Create a local or remote session first.";
       content.appendChild(hint);
 
@@ -390,6 +490,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
     function renderEditor(editing) {
       body.innerHTML = "";
+      body.classList.remove("empty-mode");
       const session = editing ? activeSession() : undefined;
       if (!state.draft) {
         state.draft = withDefaults(draftFromSession(session));
@@ -398,10 +499,20 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
       const wrap = document.createElement("div");
       wrap.className = "content";
+      const nav = document.createElement("div");
+      nav.className = "nav-row";
+      const back = document.createElement("button");
+      back.className = "back-btn";
+      back.type = "button";
+      back.title = "Back";
+      back.setAttribute("aria-label", "Back");
+      back.textContent = "‹";
       const title = document.createElement("h3");
       title.className = "section-label";
-      title.textContent = editing ? "Edit Session" : "Create Session";
-      wrap.appendChild(title);
+      title.textContent = editing ? "Edit Session" : "Session Config";
+      nav.appendChild(back);
+      nav.appendChild(title);
+      wrap.appendChild(nav);
 
       const form = document.createElement("div");
       form.className = "group";
@@ -446,24 +557,15 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       }
       wrap.appendChild(form);
 
-      const actionLabel = document.createElement("p");
-      actionLabel.className = "section-label";
-      actionLabel.textContent = "Actions";
-      wrap.appendChild(actionLabel);
-
       const actions = document.createElement("div");
       actions.className = "group";
       const save = document.createElement("button");
       save.className = "setting-row clickable";
       save.innerHTML =
         '<div class="row"><span class="action-label">' +
-        (editing ? "Save Session" : "Create Session") +
+        "Save Session" +
         '</span><span class="chevron">›</span></div>';
-      const cancel = document.createElement("button");
-      cancel.className = "setting-row clickable";
-      cancel.innerHTML = '<div class="row"><span>Cancel</span><span class="chevron">›</span></div>';
       actions.appendChild(save);
-      actions.appendChild(cancel);
       wrap.appendChild(actions);
 
       body.appendChild(wrap);
@@ -512,7 +614,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         }
       });
 
-      cancel.addEventListener("click", () => {
+      back.addEventListener("click", () => {
         state.mode = "list";
         state.draft = null;
         render();
@@ -560,6 +662,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
     function renderListDetail() {
       body.innerHTML = "";
+      body.classList.remove("empty-mode");
       const content = document.createElement("div");
       content.className = "content";
 
@@ -572,113 +675,127 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
       state.sessions.forEach((session) => {
         const row = document.createElement("button");
-        row.className = "setting-row clickable" + (session.id === state.activeSessionId ? " active" : "");
+        row.className =
+          "setting-row clickable" +
+          (session.id === state.expandedSessionId ? " active expanded" : "");
         row.innerHTML =
           '<div class="row">' +
           '<span class="v">' + session.name + "</span>" +
           '<span class="k">' + session.type + " · " + session.status + "</span>" +
           "</div>";
         row.addEventListener("click", () => {
+          state.expandedSessionId = state.expandedSessionId === session.id ? undefined : session.id;
           vscode.postMessage({ type: "selectSession", sessionId: session.id });
+          render();
         });
         list.appendChild(row);
+
+        if (session.id === state.expandedSessionId) {
+          const expanded = document.createElement("div");
+          expanded.className = "inline-panel";
+
+          const detailsLabel = document.createElement("p");
+          detailsLabel.className = "inline-section-label";
+          detailsLabel.textContent = "Details";
+          expanded.appendChild(detailsLabel);
+
+          const detailGroup = document.createElement("div");
+          detailGroup.className = "inline-group";
+          [
+            ["Name", session.name],
+            ["Type", session.type],
+            ["Status", session.status],
+            ["Workspace", session.workspace],
+            ["Renode", session.renodePath],
+            ["GDB Port", String(session.gdbPort)]
+          ].forEach(([k, v]) => {
+            const detailRow = document.createElement("div");
+            detailRow.className = "setting-row";
+            detailRow.innerHTML =
+              '<div class="row"><span class="k">' + k + '</span><span class="v">' + v + "</span></div>";
+            detailGroup.appendChild(detailRow);
+          });
+
+          if (session.type === "remote") {
+            const remoteRow = document.createElement("div");
+            remoteRow.className = "setting-row";
+            remoteRow.innerHTML =
+              '<div class="row"><span class="k">Remote</span><span class="v">' +
+              (session.user || "-") +
+              "@" +
+              (session.host || "-") +
+              ":" +
+              (session.port || 22) +
+              "</span></div>";
+            detailGroup.appendChild(remoteRow);
+          }
+
+          expanded.appendChild(detailGroup);
+
+          const actionsLabel = document.createElement("p");
+          actionsLabel.className = "inline-section-label";
+          actionsLabel.textContent = "Actions";
+          expanded.appendChild(actionsLabel);
+
+          const actionGroup = document.createElement("div");
+          actionGroup.className = "inline-group";
+          [
+            ["Check Session", "check"],
+            ["Connect", "connect"],
+            ["Start Renode", "start"],
+            ["Start with Debug", "startWithDebug"],
+            ["Stop Session", "stop"]
+          ].forEach(([label, action]) => {
+            const btn = document.createElement("button");
+            btn.className = "setting-row clickable inline-action";
+            btn.innerHTML =
+              '<div class="row"><span class="action-label">' + label + '</span><span class="chevron">›</span></div>';
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              runAction(action);
+            });
+            actionGroup.appendChild(btn);
+          });
+
+          const editBtn = document.createElement("button");
+          editBtn.className = "setting-row clickable inline-action";
+          editBtn.innerHTML =
+            '<div class="row"><span class="action-label">Edit Session</span><span class="chevron">›</span></div>';
+          editBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.mode = "edit";
+            state.draft = draftFromSession(session);
+            render();
+          });
+          actionGroup.appendChild(editBtn);
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "setting-row clickable inline-action";
+          delBtn.innerHTML =
+            '<div class="row"><span class="destructive">Delete Session</span><span class="chevron">›</span></div>';
+          delBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            vscode.postMessage({ type: "deleteSession", sessionId: session.id });
+          });
+          actionGroup.appendChild(delBtn);
+
+          expanded.appendChild(actionGroup);
+          list.appendChild(expanded);
+        }
       });
       const addRow = document.createElement("button");
-      addRow.className = "setting-row clickable";
-      addRow.innerHTML = '<div class="row"><span class="action-label">Add Session</span><span class="chevron">›</span></div>';
+      addRow.className = "setting-row clickable centered-action";
+      addRow.innerHTML = '<span class="action-label">Add Session</span>';
       addRow.addEventListener("click", openCreate);
       list.appendChild(addRow);
       content.appendChild(list);
-
-      const detailTitle = document.createElement("p");
-      detailTitle.className = "section-label";
-      detailTitle.textContent = "Active Session";
-      content.appendChild(detailTitle);
-      const detailBody = document.createElement("div");
-      detailBody.className = "group";
-
-      const active = activeSession();
-      if (active) {
-        [
-          ["Name", active.name],
-          ["Type", active.type],
-          ["Status", active.status],
-          ["Workspace", active.workspace],
-          ["Renode", active.renodePath],
-          ["GDB Port", String(active.gdbPort)]
-        ].forEach(([k, v]) => {
-          const row = document.createElement("div");
-          row.className = "setting-row";
-          row.innerHTML =
-            '<div class="row"><span class="k">' + k + '</span><span class="v">' + v + "</span></div>";
-          detailBody.appendChild(row);
-        });
-
-        if (active.type === "remote") {
-          const row = document.createElement("div");
-          row.className = "setting-row";
-          row.innerHTML =
-            '<div class="row"><span class="k">Remote</span><span class="v">' +
-            (active.user || "-") +
-            "@" +
-            (active.host || "-") +
-            ":" +
-            (active.port || 22) +
-            "</span></div>";
-          detailBody.appendChild(row);
-        }
-        content.appendChild(detailBody);
-
-        const actionTitle = document.createElement("p");
-        actionTitle.className = "section-label";
-        actionTitle.textContent = "Actions";
-        content.appendChild(actionTitle);
-        const actionGroup = document.createElement("div");
-        actionGroup.className = "group";
-        [
-          ["Check Session", "check"],
-          ["Connect", "connect"],
-          ["Start Renode", "start"],
-          ["Start with Debug", "startWithDebug"],
-          ["Stop Session", "stop"]
-        ].forEach(([label, action]) => {
-          const btn = document.createElement("button");
-          btn.className = "setting-row clickable";
-          btn.innerHTML =
-            '<div class="row"><span class="action-label">' + label + '</span><span class="chevron">›</span></div>';
-          btn.addEventListener("click", () => runAction(action));
-          actionGroup.appendChild(btn);
-        });
-        const editBtn = document.createElement("button");
-        editBtn.className = "setting-row clickable";
-        editBtn.innerHTML = '<div class="row"><span class="action-label">Edit Session</span><span class="chevron">›</span></div>';
-        editBtn.addEventListener("click", () => {
-          state.mode = "edit";
-          state.draft = draftFromSession(active);
-          render();
-        });
-        const delBtn = document.createElement("button");
-        delBtn.className = "setting-row clickable";
-        delBtn.innerHTML = '<div class="row"><span class="destructive">Delete Session</span><span class="chevron">›</span></div>';
-        delBtn.addEventListener("click", () => {
-          vscode.postMessage({ type: "deleteSession", sessionId: active.id });
-        });
-        actionGroup.appendChild(editBtn);
-        actionGroup.appendChild(delBtn);
-        content.appendChild(actionGroup);
-      } else {
-        const hint = document.createElement("p");
-        hint.className = "hint";
-        hint.textContent = "Select one session from the list.";
-        detailBody.appendChild(hint);
-        content.appendChild(detailBody);
-      }
 
       body.appendChild(content);
     }
 
     function openCreate() {
       state.mode = "create";
+      state.expandedSessionId = undefined;
       state.draft = withDefaults(draftFromSession(undefined));
       render();
     }
@@ -722,8 +839,11 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       }
       state.sessions = Array.isArray(data.payload?.sessions) ? data.payload.sessions : [];
       state.activeSessionId = data.payload?.activeSessionId;
-      if (!state.activeSessionId && state.sessions.length > 0) {
-        state.activeSessionId = state.sessions[0].id;
+      if (
+        state.expandedSessionId &&
+        !state.sessions.some((session) => session.id === state.expandedSessionId)
+      ) {
+        state.expandedSessionId = undefined;
       }
       if (state.mode !== "create" && state.mode !== "edit") {
         state.mode = "list";
