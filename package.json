@@ -2,6 +2,7 @@
   "name": "renode-workbench",
   "displayName": "Renode Workbench",
   "description": "Manage local or remote Renode sessions from VS Code.",
+  "icon": "media/icon.png",
   "version": "0.0.1",
   "publisher": "11cookies11",
   "repository": {
@@ -33,6 +34,7 @@
     "onCommand:renodeWorkbench.stopSimulation",
     "onCommand:renodeWorkbench.showSessionDiagnostics",
     "onCommand:renodeWorkbench.preflightCheck",
+    "onCommand:renodeWorkbench.runUartLogTest",
     "onCommand:renodeWorkbench.sessions.importFromFile",
     "onCommand:renodeWorkbench.sessions.exportToFile"
   ],
@@ -86,6 +88,10 @@
       {
         "command": "renodeWorkbench.preflightCheck",
         "title": "Renode: Preflight Check"
+      },
+      {
+        "command": "renodeWorkbench.runUartLogTest",
+        "title": "Renode: Run UART Log Test"
       },
       {
         "command": "renodeWorkbench.sessions.importFromFile",

@@ -67,10 +67,10 @@ int main(void)
   uint32_t heartbeat = 0u;
 
   uart2_init();
-  uart2_write_string("stm32f103 uart smoke test booted\n");
+  uart2_write_string("[BOOT] stm32f103 uart log test ready\n");
 
   while (1) {
-    uart2_write_string("heartbeat ");
+    uart2_write_string("[UART] heartbeat ");
 
     {
       char digits[10];

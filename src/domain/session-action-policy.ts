@@ -14,10 +14,11 @@ export function canRunSessionAction(type: SessionType, status: SessionStatus, ac
       return status === "idle" || status === "stopped" || status === "error";
     case "startWithDebug":
       return status === "idle" || status === "stopped" || status === "error" || status === "running";
+    case "uartLogTest":
+      return type === "remote" && (status === "idle" || status === "stopped" || status === "error");
     case "stop":
       return status === "running" || status === "debugging";
     default:
       return false;
   }
 }
-

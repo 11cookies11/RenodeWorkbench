@@ -8,6 +8,7 @@ export type LocalCommandResult = {
 
 export type LocalCommandOptions = {
   readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly onStdout?: (chunk: string) => void;
   readonly onStderr?: (chunk: string) => void;
 };
@@ -16,6 +17,7 @@ export async function runLocalCommand(command: string, options?: LocalCommandOpt
   return new Promise<LocalCommandResult>((resolve, reject) => {
     const child = spawn(command, {
       cwd: options?.cwd,
+      env: options?.env,
       shell: true,
       windowsHide: true
     });

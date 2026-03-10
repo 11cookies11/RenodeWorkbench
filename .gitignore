@@ -15,3 +15,6 @@ dist/
 build/
 out/
 node_modules/
+*.vsix
+.tmp-renode-artifacts/
+sessions/

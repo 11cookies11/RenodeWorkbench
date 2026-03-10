@@ -92,6 +92,16 @@ test("session store updates session", () => {
   assert.equal(updated.gdbPort, 4444);
 });
 
+test("session store rejects duplicate names", () => {
+  const store = new RenodeSessionStore(createContext());
+  store.create(buildDraft({ name: "local-dev" }));
+
+  assert.throws(
+    () => store.create(buildDraft({ name: "local-dev" })),
+    /Session name already exists: local-dev/
+  );
+});
+
 test("session store enforces remote required fields", () => {
   const store = new RenodeSessionStore(createContext());
   assert.throws(

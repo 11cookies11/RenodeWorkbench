@@ -108,7 +108,7 @@ export class RenodeSessionStore {
     if (!current) {
       throw new Error(`Session not found: ${id}`);
     }
-    this.validateDraft(draft);
+    this.validateDraft(draft, id);
     const updated = updateSessionFromDraft(current, draft);
     this.sessions = this.sessions.map((item) => (item.id === id ? updated : item));
     void this.persist();
@@ -232,9 +232,15 @@ export class RenodeSessionStore {
     return `renodeWorkbench.session.${id}.${field}`;
   }
 
-  private validateDraft(draft: SessionDraft): void {
+  private validateDraft(draft: SessionDraft, currentId?: string): void {
     if (!draft.name.trim()) {
       throw new Error("Session name is required.");
+    }
+    const normalizedName = draft.name.trim().toLowerCase();
+    if (
+      this.sessions.some((item) => item.id !== currentId && item.name.trim().toLowerCase() === normalizedName)
+    ) {
+      throw new Error(`Session name already exists: ${draft.name.trim()}`);
     }
     if (!draft.renodePath.trim()) {
       throw new Error("renodePath is required.");

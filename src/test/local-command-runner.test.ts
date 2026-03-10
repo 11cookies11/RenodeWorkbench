@@ -24,3 +24,15 @@ test("runLocalCommand streams stdout and stderr while collecting final output", 
   assert.equal(streamedStdout, "hello\n");
   assert.equal(streamedStderr, "warn\n");
 });
+
+test("runLocalCommand passes environment variables to the child process", async () => {
+  const result = await runLocalCommand('node -e "process.stdout.write(process.env.TEST_UART_FLAG || \'\')"', {
+    env: {
+      ...process.env,
+      TEST_UART_FLAG: "enabled"
+    }
+  });
+
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, "enabled");
+});

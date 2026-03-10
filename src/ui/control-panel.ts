@@ -1,7 +1,7 @@
 ﻿import * as vscode from "vscode";
 import type { RenodeSession, SessionDraft } from "../domain/renode-session";
 
-export type SessionActionName = "check" | "start" | "startWithDebug" | "stop" | "connect";
+export type SessionActionName = "check" | "start" | "startWithDebug" | "stop" | "connect" | "uartLogTest";
 
 export type ControlPanelModel = {
   readonly sessions: readonly RenodeSession[];
@@ -290,6 +290,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
     }
     .session-list {
+      display: grid;
+      gap: 12px;
+    }
+    .session-card {
       border: 1px solid var(--line);
       border-radius: 24px;
       background: rgba(255, 255, 255, 0.72);
@@ -524,6 +528,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const body = document.getElementById("body");
+    const buildCommandPrefix = "powershell -ExecutionPolicy Bypass -File ";
 
     const state = {
       sessions: [],
@@ -538,14 +543,15 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
 
     function draftFromSession(session) {
-      return {
-        name: session?.name || "",
-        type: session?.type || "local",
-        renodePath: session?.renodePath || "renode",
-        workspace: session?.workspace || "",
-        scriptPath: session?.scriptPath || "",
-        remoteRescPath: session?.remoteRescPath || "",
-        firmwarePath: session?.firmwarePath || "",
+        return {
+          name: session?.name || "",
+          type: session?.type || "local",
+          renodePath: session?.renodePath || "renode",
+          workspace: session?.workspace || "",
+          buildCommand: session?.buildCommand || "",
+          scriptPath: session?.scriptPath || "",
+          remoteRescPath: session?.remoteRescPath || "",
+          firmwarePath: session?.firmwarePath || "",
         replPath: session?.replPath || "",
         gdbPort: String(session?.gdbPort ?? 3333),
         host: session?.host || "",
@@ -674,6 +680,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       );
       form.appendChild(buildInput("f-renodePath", "Renode Path", draft.renodePath));
       form.appendChild(buildInput("f-workspace", "Workspace", draft.workspace));
+      form.appendChild(buildInput("f-buildCommand", "Build Command", draft.buildCommand));
       form.appendChild(buildInput("f-scriptPath", "Local RESC Path", draft.scriptPath));
       if (draft.type === "remote") {
         form.appendChild(buildInput("f-remoteRescPath", "Remote RESC Path", draft.remoteRescPath));
@@ -724,6 +731,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           type: read("f-type") || "local",
           renodePath: read("f-renodePath"),
           workspace: read("f-workspace"),
+          buildCommand: read("f-buildCommand"),
           scriptPath: read("f-scriptPath"),
           remoteRescPath: read("f-remoteRescPath"),
           firmwarePath: read("f-firmwarePath"),
@@ -760,6 +768,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         } else {
           vscode.postMessage({ type: "createSession", draft: payload.draft, secret: payload.secret });
         }
+        state.mode = "list";
+        state.draft = null;
+        render();
       });
 
       back.addEventListener("click", () => {
@@ -781,6 +792,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           type: draft.type === "remote" ? "remote" : "local",
           renodePath: draft.renodePath || "",
           workspace: draft.workspace || "",
+          buildCommand: draft.buildCommand || undefined,
           scriptPath: draft.scriptPath || undefined,
           remoteRescPath: draft.type === "remote" ? draft.remoteRescPath || undefined : undefined,
           firmwarePath: draft.firmwarePath || undefined,
@@ -845,6 +857,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       list.className = "session-list";
 
       state.sessions.forEach((session) => {
+        const card = document.createElement("div");
+        card.className = "session-card";
+
         const row = document.createElement("button");
         row.className =
           "setting-row clickable" +
@@ -862,7 +877,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           vscode.postMessage({ type: "selectSession", sessionId: session.id });
           render();
         });
-        list.appendChild(row);
+        card.appendChild(row);
 
         if (session.id === state.expandedSessionId) {
           const expanded = document.createElement("div");
@@ -921,6 +936,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
             ["Connect", "connect"],
             ["Start Renode", "start"],
             ["Start with Debug", "startWithDebug"],
+            ["Run UART Log Test", "uartLogTest"],
             ["Stop Session", "stop"]
           ].forEach(([label, action]) => {
             const btn = document.createElement("button");
@@ -957,8 +973,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           actionGroup.appendChild(delBtn);
 
           expanded.appendChild(actionGroup);
-          list.appendChild(expanded);
+          card.appendChild(expanded);
         }
+
+        list.appendChild(card);
       });
       content.appendChild(list);
 
@@ -972,16 +990,56 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       render();
     }
 
+    function slugifySessionName(value) {
+      const slug = String(value || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      return slug || "session";
+    }
+
+    function nextDefaultName(type) {
+      const base = type === "remote" ? "remote-session" : "local-session";
+      const existing = new Set(
+        state.sessions.map((session) => String(session.name || "").trim().toLowerCase()).filter((name) => name.length > 0)
+      );
+      if (!existing.has(base)) {
+        return base;
+      }
+      let index = 2;
+      while (existing.has(base + "-" + index)) {
+        index += 1;
+      }
+      return base + "-" + index;
+    }
+
+    function sessionScaffold(name) {
+      const slug = slugifySessionName(name);
+      const root = "\${workspaceFolder}/sessions/" + slug;
+      return {
+        slug,
+        localRoot: root,
+        buildCommand: buildCommandPrefix + ".\\\\sessions\\\\" + slug + "\\\\firmware\\\\build.ps1",
+        scriptPath: root + "/renode/platform.resc",
+        firmwarePath: root + "/build/firmware.elf"
+      };
+    }
+
     function withDefaults(draft) {
       const isRemote = draft.type === "remote";
+      const name = draft.name || nextDefaultName(draft.type);
+      const scaffold = sessionScaffold(name);
+      const remoteWorkspace = draft.workspace || (isRemote ? "/home/orangepi/object/renode_portable/sessions/" + scaffold.slug : scaffold.localRoot);
       return {
         ...draft,
-        name: draft.name || (isRemote ? "remote-session" : "local-session"),
-        renodePath: draft.renodePath || "renode",
-        workspace: draft.workspace || "\${workspaceFolder}",
-        scriptPath: draft.scriptPath || "\${workspaceFolder}/renode/platform.resc",
-        remoteRescPath: isRemote ? (draft.remoteRescPath || ((draft.workspace || "/home/orangepi/object/renode_portable") + "/platform.resc")) : "",
-        firmwarePath: draft.firmwarePath || "\${workspaceFolder}/build/firmware.elf",
+        name,
+        renodePath: draft.renodePath || (isRemote ? "/home/orangepi/object/renode_portable/renode" : "renode"),
+        workspace: remoteWorkspace,
+        buildCommand: draft.buildCommand || scaffold.buildCommand,
+        scriptPath: draft.scriptPath || scaffold.scriptPath,
+        remoteRescPath: isRemote ? (draft.remoteRescPath || (remoteWorkspace + "/platform.resc")) : "",
+        firmwarePath: draft.firmwarePath || scaffold.firmwarePath,
         gdbPort: draft.gdbPort || "3333",
         host: isRemote ? (draft.host || "192.168.31.135") : "",
         user: isRemote ? (draft.user || "root") : "",

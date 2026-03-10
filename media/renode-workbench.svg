@@ -1,6 +1,18 @@
-﻿<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="12" y="12" width="104" height="104" rx="22" stroke="#4EA1FF" stroke-width="8"/>
-  <path d="M34 64H94" stroke="#4EA1FF" stroke-width="8" stroke-linecap="round"/>
-  <path d="M64 34V94" stroke="#4EA1FF" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="64" cy="64" r="14" fill="#4EA1FF"/>
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="28" y="28" width="72" height="72" rx="16"/>
+    <path d="M44 20V28"/>
+    <path d="M64 20V28"/>
+    <path d="M84 20V28"/>
+    <path d="M44 100V108"/>
+    <path d="M64 100V108"/>
+    <path d="M84 100V108"/>
+    <path d="M20 44H28"/>
+    <path d="M20 64H28"/>
+    <path d="M20 84H28"/>
+    <path d="M100 44H108"/>
+    <path d="M100 64H108"/>
+    <path d="M100 84H108"/>
+  </g>
+  <path d="M54 46L82 64L54 82V46Z" fill="currentColor"/>
 </svg>

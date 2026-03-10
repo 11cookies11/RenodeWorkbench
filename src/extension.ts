@@ -156,19 +156,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     try {
-      const result = await bootstrapWorkspaceTemplates(workspaceRoot);
+      const result = await bootstrapWorkspaceTemplates(workspaceRoot, sessionName);
       for (const file of result.createdFiles) {
         logLine(`[ok][${sessionName}] created template ${file}`);
       }
-      if (result.updatedSettings) {
-        logLine(`[ok][${sessionName}] initialized workspace setting renodeWorkbench.build.command`);
-      }
-      if (result.skippedSettingsUpdate) {
-        logLine(
-          `[warn][${sessionName}] skipped .vscode/settings.json update because it is not valid JSON; add renodeWorkbench.build.command manually if needed`
-        );
-      }
-      if (result.createdFiles.length > 0 || result.updatedSettings) {
+      if (result.createdFiles.length > 0) {
         void vscode.window.showInformationMessage("Renode workspace templates initialized.");
       }
     } catch (error) {
@@ -223,6 +215,10 @@ export function activate(context: vscode.ExtensionContext): void {
           await attachDebug(session, sessionStore, debugIntegration, tunnelManager, output);
           sessionStore.setStatus(session.id, "debugging", "Debugger attached");
           logLine(`[ok][${session.name}] debugger attached`);
+          break;
+        case "uartLogTest":
+          await runRemoteUartLogTest(session, sessionStore, output);
+          sessionStore.setStatus(session.id, "stopped", "UART log test passed");
           break;
         case "stop":
           await stopSession(session, sessionStore, localRuntimeMap, tunnelManager, output);
@@ -298,6 +294,24 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.showInformationMessage("Session check passed.");
     } catch (error) {
       showActionError("preflightCheck", error);
+    }
+  });
+
+  register("renodeWorkbench.runUartLogTest", async () => {
+    const session = sessionStore.getActive();
+    try {
+      if (!session) {
+        throw new Error("No active session selected.");
+      }
+      output.show(true);
+      await runRemoteUartLogTest(session, sessionStore, output);
+      sessionStore.setStatus(session.id, "stopped", "UART log test passed");
+      void vscode.window.showInformationMessage("UART log test passed.");
+    } catch (error) {
+      if (session) {
+        sessionStore.setStatus(session.id, "error", undefined, formatError(error));
+      }
+      showActionError("runUartLogTest", error);
     }
   });
 
@@ -493,6 +507,55 @@ async function syncArtifactsOnly(
   });
   const syncResult = await syncService.syncArtifacts();
   output.appendLine(`[ok][${session.name}] syncArtifacts elf=${syncResult.elfRemotePath} resc=${syncResult.rescRemotePath}`);
+}
+
+async function runRemoteUartLogTest(
+  session: RenodeSession,
+  sessionStore: RenodeSessionStore,
+  output: vscode.OutputChannel
+): Promise<void> {
+  if (session.type !== "remote") {
+    throw new Error("UART log test is only available for remote sessions.");
+  }
+
+  const authMethod = session.auth?.method ?? "agent";
+  if (authMethod === "agent") {
+    throw new Error("UART log test currently supports password or private key auth, not ssh-agent.");
+  }
+
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    throw new Error("No workspace folder is open.");
+  }
+
+  sessionStore.setStatus(session.id, "checking", "Running UART log test");
+  await buildArtifacts(session, output);
+
+  const remote = await createRemoteConnection(session, sessionStore);
+  const scriptPath = join(workspace, "firmware", "test-uart-log-remote.mjs");
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  let command = `node "${scriptPath}" --sessionId "${session.id}"`;
+
+  if (remote.config.password) {
+    env.RENODE_REMOTE_PASSWORD = remote.config.password;
+  }
+  if (remote.config.identityFile) {
+    command += ` --identityFile "${remote.config.identityFile}"`;
+  }
+
+  output.appendLine(`[run][${session.name}] uartLogTest ${command}`);
+  const result = await runLocalCommand(command, {
+    cwd: workspace,
+    env,
+    onStdout: (chunk) => output.append(chunk),
+    onStderr: (chunk) => output.append(chunk)
+  });
+  if (!result.stdout.endsWith("\n") && !result.stderr.endsWith("\n")) {
+    output.appendLine("");
+  }
+  if (result.code !== 0) {
+    throw new Error(`UART log test failed (${result.code}).`);
+  }
 }
 
 async function stopSession(
@@ -759,12 +822,15 @@ function formatErrorWithHint(error: unknown): string {
 }
 
 function getBuildCommand(session: RenodeSession): string | undefined {
+  if (session.buildCommand?.trim()) {
+    return session.buildCommand;
+  }
   const config = vscode.workspace.getConfiguration("renodeWorkbench");
   const globalBuildCommand = config.get<string>("build.command", "").trim();
   if (globalBuildCommand) {
     return globalBuildCommand;
   }
-  return session.buildCommand;
+  return undefined;
 }
 
 function toggleStatusBar(item: vscode.StatusBarItem, visible: boolean): void {
