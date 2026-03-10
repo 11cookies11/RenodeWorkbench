@@ -288,6 +288,56 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       justify-content: space-between;
       gap: 8px;
     }
+    .session-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 20px;
+      padding: 0 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 11px;
+      line-height: 18px;
+      white-space: nowrap;
+    }
+    .badge.type-local {
+      background: color-mix(in srgb, var(--panel) 82%, var(--vscode-charts-blue, #4e94ce) 18%);
+    }
+    .badge.type-remote {
+      background: color-mix(in srgb, var(--panel) 82%, var(--vscode-charts-purple, #8b6dd8) 18%);
+    }
+    .badge.status-idle {
+      background: color-mix(in srgb, var(--panel) 90%, var(--text) 10%);
+    }
+    .badge.status-checking,
+    .badge.status-starting {
+      background: color-mix(in srgb, var(--panel) 80%, var(--vscode-charts-yellow, #cca700) 20%);
+    }
+    .badge.status-running,
+    .badge.status-debugging {
+      background: color-mix(in srgb, var(--panel) 78%, var(--vscode-charts-green, #2ea043) 22%);
+    }
+    .badge.status-stopped {
+      background: color-mix(in srgb, var(--panel) 86%, var(--vscode-charts-orange, #d18616) 14%);
+    }
+    .badge.status-error {
+      background: color-mix(in srgb, var(--panel) 80%, var(--vscode-errorForeground, #d9534f) 20%);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: 0.9;
+      flex: 0 0 auto;
+    }
     .k {
       color: var(--muted);
       font-size: 11px;
@@ -660,6 +710,14 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       vscode.postMessage({ type: "runAction", action });
     }
 
+    function titleCase(value) {
+      return String(value || "")
+        .replace(/([A-Z])/g, " $1")
+        .replace(/[-_]+/g, " ")
+        .trim()
+        .replace(/^./, (ch) => ch.toUpperCase());
+    }
+
     function renderListDetail() {
       body.innerHTML = "";
       body.classList.remove("empty-mode");
@@ -681,7 +739,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         row.innerHTML =
           '<div class="row">' +
           '<span class="v">' + session.name + "</span>" +
-          '<span class="k">' + session.type + " · " + session.status + "</span>" +
+          '<span class="session-meta">' +
+          '<span class="badge type-' + session.type + '">' + titleCase(session.type) + "</span>" +
+          '<span class="badge status-' + session.status + '"><span class="status-dot"></span>' + titleCase(session.status) + "</span>" +
+          "</span>" +
           "</div>";
         row.addEventListener("click", () => {
           state.expandedSessionId = state.expandedSessionId === session.id ? undefined : session.id;
