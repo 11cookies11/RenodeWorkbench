@@ -1,18 +1,18 @@
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <g stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="28" y="28" width="72" height="72" rx="16"/>
-    <path d="M44 20V28"/>
-    <path d="M64 20V28"/>
-    <path d="M84 20V28"/>
-    <path d="M44 100V108"/>
-    <path d="M64 100V108"/>
-    <path d="M84 100V108"/>
-    <path d="M20 44H28"/>
-    <path d="M20 64H28"/>
-    <path d="M20 84H28"/>
-    <path d="M100 44H108"/>
-    <path d="M100 64H108"/>
-    <path d="M100 84H108"/>
+  <g stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="24" y="24" width="80" height="80" rx="18"/>
+    <path d="M43 12V24"/>
+    <path d="M64 12V24"/>
+    <path d="M85 12V24"/>
+    <path d="M43 104V116"/>
+    <path d="M64 104V116"/>
+    <path d="M85 104V116"/>
+    <path d="M12 43H24"/>
+    <path d="M12 64H24"/>
+    <path d="M12 85H24"/>
+    <path d="M104 43H116"/>
+    <path d="M104 64H116"/>
+    <path d="M104 85H116"/>
   </g>
-  <path d="M54 46L82 64L54 82V46Z" fill="currentColor"/>
+  <path d="M51 45L84 64L51 83V45Z" fill="currentColor"/>
 </svg>
