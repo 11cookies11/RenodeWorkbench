@@ -132,32 +132,37 @@ export class ControlPanel implements vscode.WebviewViewProvider {
   <title>Renode Session Manager</title>
   <style>
     :root {
-      --bg: var(--vscode-sideBar-background);
-      --panel: var(--vscode-sideBar-background);
-      --panel-2: color-mix(in srgb, var(--panel) 96%, var(--text) 4%);
-      --line: color-mix(in srgb, var(--vscode-panel-border) 55%, transparent);
-      --text: var(--vscode-foreground);
-      --muted: var(--vscode-descriptionForeground);
-      --focus: var(--vscode-focusBorder);
-      --button-bg: var(--vscode-button-secondaryBackground);
-      --button-fg: var(--vscode-button-secondaryForeground);
-      --button-hover: var(--vscode-button-secondaryHoverBackground);
-      --input-bg: var(--vscode-input-background);
-      --input-fg: var(--vscode-input-foreground);
-      --input-border: var(--vscode-input-border);
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --line: #111111;
+      --line-soft: #d0d0d0;
+      --text: #111111;
+      --muted: #5a5a5a;
+      --focus: #111111;
+      --button-bg: #ffffff;
+      --button-fg: #111111;
+      --button-hover: #f3f3f3;
+      --input-bg: #ffffff;
+      --input-fg: #111111;
+      --input-border: #111111;
+      --accent-local: #0f5cc0;
+      --accent-remote: #0a7a52;
+      --accent-running: #0a7a52;
+      --accent-warn: #b26a00;
+      --accent-error: #b42318;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: var(--vscode-font-family, "Segoe UI", sans-serif);
+      font-family: "Segoe UI", var(--vscode-font-family, sans-serif);
       font-size: var(--vscode-font-size, 13px);
       overflow: auto;
     }
     button {
       border: 1px solid var(--line);
-      border-radius: 12px;
+      border-radius: 0;
       background: var(--button-bg);
       color: var(--button-fg);
       font-size: 12px;
@@ -167,10 +172,10 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     button:hover { background: var(--button-hover); }
     .body {
       min-height: 100%;
-      padding: 4px 0 8px;
+      padding: 0;
       border: 0;
       border-radius: 0;
-      background: transparent;
+      background: var(--bg);
       display: block;
     }
     .body.empty-mode {
@@ -180,8 +185,29 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .content {
       display: grid;
-      gap: 4px;
+      gap: 0;
       align-content: start;
+    }
+    .page-header {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      gap: 2px;
+    }
+    .page-title {
+      margin: 0;
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .page-subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
     }
     .empty-content {
       width: min(420px, 100%);
@@ -192,8 +218,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     .empty-title {
       margin: 0;
-      color: var(--muted);
-      font-size: 12px;
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
@@ -204,24 +231,18 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       font-size: 13px;
       font-weight: 600;
     }
-    .section-label {
-      margin: 6px 10px 2px;
-      color: var(--muted);
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
     .nav-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 0 2px;
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--line);
     }
     .back-btn {
       width: 28px;
       height: 28px;
-      border-radius: 999px;
-      border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+      border-radius: 0;
+      border: 1px solid var(--line);
       background: var(--panel);
       color: var(--text);
       padding: 0;
@@ -232,33 +253,24 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       justify-content: center;
     }
     .back-btn:hover {
-      background: color-mix(in srgb, var(--panel) 90%, var(--text) 10%);
+      background: var(--button-hover);
     }
     .group {
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: transparent;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
       overflow: hidden;
     }
     .setting-row {
       width: 100%;
       border: 0;
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-soft);
       border-radius: 0;
-      background: transparent;
+      background: #ffffff;
       color: var(--text);
-      padding: 8px 10px;
+      padding: 12px 16px;
       display: grid;
       gap: 4px;
       text-align: left;
-    }
-    .group > .setting-row:first-child {
-      border-top-left-radius: 6px;
-      border-top-right-radius: 6px;
-    }
-    .group > .setting-row:last-child {
-      border-bottom-left-radius: 6px;
-      border-bottom-right-radius: 6px;
     }
     .setting-row:last-child {
       border-bottom: 0;
@@ -267,17 +279,17 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       cursor: pointer;
     }
     .setting-row.clickable:hover {
-      background: var(--vscode-list-hoverBackground);
+      background: #f6f6f6;
     }
     .setting-row.active {
-      background: var(--vscode-list-activeSelectionBackground);
-      color: var(--vscode-list-activeSelectionForeground, var(--text));
+      background: #ffffff;
+      color: var(--text);
     }
     .setting-row.active.expanded {
-      border-bottom-color: transparent;
+      border-bottom-color: var(--line);
     }
     .setting-row.centered-action {
-      min-height: 56px;
+      min-height: 64px;
       display: grid;
       place-items: center;
       text-align: center;
@@ -287,6 +299,12 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+    .row-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
     .session-meta {
       display: inline-flex;
@@ -298,41 +316,42 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      min-height: 20px;
-      padding: 0 7px;
+      gap: 4px;
+      min-height: 18px;
+      padding: 0 6px;
       border: 1px solid var(--line);
-      border-radius: 999px;
-      font-size: 11px;
-      line-height: 18px;
+      border-radius: 0;
+      font-size: 10px;
+      line-height: 16px;
       white-space: nowrap;
+      background: #ffffff;
     }
     .badge.type-local {
-      background: color-mix(in srgb, var(--panel) 82%, var(--vscode-charts-blue, #4e94ce) 18%);
+      color: var(--accent-local);
     }
     .badge.type-remote {
-      background: color-mix(in srgb, var(--panel) 82%, var(--vscode-charts-purple, #8b6dd8) 18%);
+      color: var(--accent-remote);
     }
     .badge.status-idle {
-      background: color-mix(in srgb, var(--panel) 90%, var(--text) 10%);
+      color: var(--text);
     }
     .badge.status-checking,
     .badge.status-starting {
-      background: color-mix(in srgb, var(--panel) 80%, var(--vscode-charts-yellow, #cca700) 20%);
+      color: var(--accent-warn);
     }
     .badge.status-running,
     .badge.status-debugging {
-      background: color-mix(in srgb, var(--panel) 78%, var(--vscode-charts-green, #2ea043) 22%);
+      color: var(--accent-running);
     }
     .badge.status-stopped {
-      background: color-mix(in srgb, var(--panel) 86%, var(--vscode-charts-orange, #d18616) 14%);
+      color: var(--muted);
     }
     .badge.status-error {
-      background: color-mix(in srgb, var(--panel) 80%, var(--vscode-errorForeground, #d9534f) 20%);
+      color: var(--accent-error);
     }
     .status-dot {
-      width: 6px;
-      height: 6px;
+      width: 5px;
+      height: 5px;
       border-radius: 999px;
       background: currentColor;
       opacity: 0.9;
@@ -347,6 +366,11 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       font-size: 12px;
       font-weight: 600;
     }
+    .session-name {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
     .hint {
       margin: 0;
       color: var(--muted);
@@ -354,11 +378,15 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       line-height: 1.45;
     }
     .action-label {
-      color: var(--vscode-textLink-foreground, var(--text));
+      color: var(--text);
       font-weight: 600;
     }
+    .action-label.subtle {
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
     .destructive {
-      color: var(--vscode-errorForeground, #d9534f);
+      color: var(--accent-error);
       font-weight: 600;
     }
     .chevron {
@@ -366,18 +394,20 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       font-size: 12px;
     }
     .inline-panel {
-      padding: 2px 0 0;
-      background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
+      padding: 0;
+      background: #ffffff;
       display: grid;
-      gap: 2px;
+      gap: 0;
+      border-bottom: 1px solid var(--line-soft);
     }
     .inline-section-label {
-      margin: 6px 10px 0;
+      margin: 0;
+      padding: 8px 16px 2px;
       color: var(--muted);
-      font-size: 10px;
-      opacity: 0.64;
-      text-transform: none;
-      letter-spacing: 0.02em;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
     }
     .inline-group {
       margin: 0;
@@ -387,11 +417,11 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       overflow: hidden;
     }
     .inline-panel .setting-row {
-      padding: 7px 10px;
-      background: transparent;
+      padding: 8px 16px;
+      background: #ffffff;
     }
     .inline-panel .setting-row.clickable:hover {
-      background: var(--vscode-list-hoverBackground);
+      background: #f6f6f6;
     }
     .inline-panel .setting-row .k {
       font-size: 11px;
@@ -400,9 +430,56 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     .inline-panel .setting-row .v {
       font-weight: 500;
     }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: minmax(92px, 0.28fr) minmax(0, 0.72fr);
+      gap: 10px;
+      align-items: center;
+    }
+    .detail-key {
+      color: var(--muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .detail-value {
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      word-break: break-all;
+    }
     .inline-action .action-label,
     .inline-action .destructive {
       font-weight: 600;
+    }
+    .add-row {
+      width: 100%;
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: #ffffff;
+      color: var(--text);
+      padding: 14px 16px;
+      text-align: left;
+    }
+    .add-row:hover {
+      background: #f6f6f6;
+    }
+    .add-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--line);
+      margin-right: 10px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .add-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
     }
     .row-input {
       display: grid;
@@ -412,7 +489,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     }
     input, select {
       border: 1px solid var(--input-border);
-      border-radius: 8px;
+      border-radius: 0;
       background: var(--input-bg);
       color: var(--input-fg);
       height: 30px;
@@ -424,6 +501,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
     input:focus, select:focus { border-color: var(--focus); }
     @media (max-width: 780px) {
       .row-input {
+        grid-template-columns: 1fr;
+      }
+      .detail-grid {
         grid-template-columns: 1fr;
       }
     }
@@ -522,7 +602,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
 
       const label = document.createElement("p");
       label.className = "empty-title";
-      label.textContent = "Sessions";
+      label.textContent = "RENODE: WORKBENCH";
       content.appendChild(label);
 
       const addButton = document.createElement("button");
@@ -559,8 +639,8 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       back.setAttribute("aria-label", "Back");
       back.textContent = "‹";
       const title = document.createElement("h3");
-      title.className = "section-label";
-      title.textContent = editing ? "Edit Session" : "Session Config";
+      title.className = "page-title";
+      title.textContent = editing ? "RENODE: EDIT SESSION" : "RENODE: SESSION CONFIG";
       nav.appendChild(back);
       nav.appendChild(title);
       wrap.appendChild(nav);
@@ -729,13 +809,14 @@ export class ControlPanel implements vscode.WebviewViewProvider {
       body.classList.remove("empty-mode");
       const content = document.createElement("div");
       content.className = "content";
-
-      const sessionsTitle = document.createElement("p");
-      sessionsTitle.className = "section-label";
-      sessionsTitle.textContent = "Sessions";
-      content.appendChild(sessionsTitle);
+      const header = document.createElement("div");
+      header.className = "page-header";
+      header.innerHTML =
+        '<h1 class="page-title">RENODE: WORKBENCH</h1>' +
+        '<p class="page-subtitle">Sessions</p>';
+      content.appendChild(header);
       const list = document.createElement("div");
-      list.className = "group";
+      list.className = "";
 
       state.sessions.forEach((session) => {
         const row = document.createElement("button");
@@ -744,7 +825,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
           (session.id === state.expandedSessionId ? " active expanded" : "");
         row.innerHTML =
           '<div class="row">' +
-          '<span class="v">' + session.name + "</span>" +
+          '<span class="row-main"><span class="v session-name">' + session.name + "</span></span>" +
           '<span class="session-meta">' +
           '<span class="badge type-' + session.type + '">' + titleCase(session.type) + "</span>" +
           '<span class="badge status-' + session.status + '"><span class="status-dot"></span>' + titleCase(session.status) + "</span>" +
@@ -782,7 +863,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
             const detailRow = document.createElement("div");
             detailRow.className = "setting-row";
             detailRow.innerHTML =
-              '<div class="row"><span class="k">' + k + '</span><span class="v">' + v + "</span></div>";
+              '<div class="detail-grid"><span class="detail-key">' + k + '</span><span class="detail-value">' + v + "</span></div>";
             detailGroup.appendChild(detailRow);
           });
 
@@ -790,7 +871,7 @@ export class ControlPanel implements vscode.WebviewViewProvider {
             const remoteRow = document.createElement("div");
             remoteRow.className = "setting-row";
             remoteRow.innerHTML =
-              '<div class="row"><span class="k">Remote</span><span class="v">' +
+              '<div class="detail-grid"><span class="detail-key">Remote</span><span class="detail-value">' +
               (session.user || "-") +
               "@" +
               (session.host || "-") +
@@ -854,8 +935,9 @@ export class ControlPanel implements vscode.WebviewViewProvider {
         }
       });
       const addRow = document.createElement("button");
-      addRow.className = "setting-row clickable centered-action";
-      addRow.innerHTML = '<span class="action-label">Add Session</span>';
+      addRow.className = "add-row";
+      addRow.innerHTML =
+        '<span class="add-mark">+</span><span class="add-label">Add Session</span>';
       addRow.addEventListener("click", openCreate);
       list.appendChild(addRow);
       content.appendChild(list);
