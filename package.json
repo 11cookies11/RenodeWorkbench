@@ -3,7 +3,7 @@
   "displayName": "Renode Workbench",
   "description": "Manage local or remote Renode sessions from VS Code.",
   "icon": "media/icon.png",
-  "version": "0.0.1",
+  "version": "0.1.2",
   "publisher": "11cookies11",
   "repository": {
     "type": "git",
