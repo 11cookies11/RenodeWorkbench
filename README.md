@@ -1,5 +1,11 @@
 # Renode Workbench
 
+[![Version](https://img.shields.io/badge/version-0.0.1-blue)](https://github.com/11cookies11/RenodeWorkbench/releases)
+[![VS Code](https://img.shields.io/badge/VS%20Code-1.90%2B-0098FF)](https://code.visualstudio.com/)
+[![CI](https://github.com/11cookies11/RenodeWorkbench/actions/workflows/ci.yml/badge.svg)](https://github.com/11cookies11/RenodeWorkbench/actions/workflows/ci.yml)
+[![Release VSIX](https://github.com/11cookies11/RenodeWorkbench/actions/workflows/release-vsix.yml/badge.svg)](https://github.com/11cookies11/RenodeWorkbench/actions/workflows/release-vsix.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Manage local or remote Renode sessions from VS Code. The extension covers session creation, artifact sync, Renode start/stop, GDB attach, diagnostics, and remote UART log testing.
 
 Language: English | [简体中文](README.zh-CN.md)
